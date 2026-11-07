@@ -31,6 +31,8 @@ The first line copies the addon into FreeCAD's Mod folder; the second registers 
 
 Stuck? `… cadxray doctor` checks the addon install, the FreeCAD server and version mismatches.
 
+**FreeCAD closed?** When a tool cannot connect, the response says whether FreeCAD can be launched (executable, addon, Auto Start) and the AI **asks you first**; if you agree, `launch_freecad` starts FreeCAD and waits for the connection (up to 60 s). Append `--launch on` to the launch command to start it without asking, `--launch off` to disable it (the `CADXRAY_LAUNCH` environment variable works too); with several FreeCAD installs, point `--freecad-exe` at the one to use. If FreeCAD is already running but not responding (a dialog, a long job), no second instance is started.
+
 **Which AI tool?** The bridge is a standard **MCP (stdio)** server, so any MCP-capable client works — the FreeCAD side (first line above) is shared, only the registration differs. The launch command is always:
 
 ```
@@ -39,9 +41,9 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray
 
 | Client | How to register | Check |
 |---|---|---|
-| **Claude Code** (CLI and desktop app share settings) | second line above (`claude mcp add --scope user …`) | `/mcp` → `cadxray · connected · 36 tools` |
+| **Claude Code** (CLI and desktop app share settings) | second line above (`claude mcp add --scope user …`) | `/mcp` → `cadxray · connected · 37 tools` |
 | **Claude Desktop** chat app | add the standard JSON below to `claude_desktop_config.json` (Settings → Developer → Edit Config; Windows `%APPDATA%\Claude\`, macOS `~/Library/Application Support/Claude/`), then fully restart the app | tools (🔧) list |
-| **Cursor** | Settings → MCP → *Add new global MCP server* → standard JSON in `~/.cursor/mcp.json` (or `.cursor/mcp.json` per project) | green dot, 36 tools |
+| **Cursor** | Settings → MCP → *Add new global MCP server* → standard JSON in `~/.cursor/mcp.json` (or `.cursor/mcp.json` per project) | green dot, 37 tools |
 | **VS Code** (Copilot agent mode) | Command Palette → *MCP: Add Server* → Command (stdio) → the launch command; or the VS Code JSON below in `.vscode/mcp.json` | Copilot chat tools |
 | **Windsurf** | Settings → Cascade → MCP → *Add server* → standard JSON in `~/.codeium/windsurf/mcp_config.json` | Cascade tools |
 | **OpenAI Codex CLI** | `codex mcp add cadxray -- uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray` (or the TOML below in `~/.codex/config.toml`) | `codex mcp list` |
@@ -80,7 +82,7 @@ Notes for every client: if Windows cannot find `uvx`, put its full path in `"com
 
 Also installable from FreeCAD's **Addon Manager** (add this repo as a custom repository). Developers: `git clone … && cd cadxray/bridge && uv run cadxray install --dev` (symlink, edits apply immediately).
 
-## Tools (36)
+## Tools (37)
 
 | Tool | What it does |
 |---|---|
@@ -93,6 +95,7 @@ Also installable from FreeCAD's **Addon Manager** (add this repo as a custom rep
 | `tracked_recompute` | recompute with before/after diff: resolved / new errors / persistent |
 | `get_screenshot` | 3D view as PNG (12 preset views) |
 | `execute_code` | run Python inside FreeCAD (for fixes) |
+| `launch_freecad` | launches FreeCAD when it is closed and waits for the addon (only after the user agrees) |
 | `reload_handlers` | reload addon handlers without restarting FreeCAD (dev) |
 | `import_step` | import STEP/IGES and summarize the parts created |
 | `find_holes` | hole diameter/center/depth/through, with counterbore, countersink, chamfer and drill-point attached; fillets and slot ends separated by arc angle; bolt patterns with pitch; ISO metric **thread hints** (tap drill / clearance) |

@@ -450,3 +450,14 @@ FreeCAD 1.x 내장 Assembly를 `execute_code`로 만들 수 있다 (MCP 전용 �
 - 면에서 바로 Pad: `pad.Profile = (body.Tip, ["FaceN"])`, `Length` → 면 법선(바깥) 방향으로 재료 추가. 평면만 된다
 - `Part.Face.makeHalfSpace(refPoint)`는 있지만 **`solid.common(half)`가 아무것도 자르지 않는다**(무한 반공간 불리언 불안정). 경사면 절단은 `Rotation(Z→N)`으로 돌린 큰 `makeBox`를 N 쪽에 놓고 `solid.cut(box)`
 - 쐐기 후 face 번호가 바뀐다 — 후보는 점 좌표(`point`)로 저장하고 적용 시 가장 가까운 평면을 다시 찾는다
+
+## 21. FreeCAD 실행 파일·설정 경로 (M17 자동 실행) `[라이브 1.1.3 Windows 확인, 2026-11-07]`
+
+`bridge/src/cadxray/launch.py`에서 사용. 애드온이 아니라 브릿지(바깥 Python)에서 FreeCAD를 찾고 띄우는 데 필요한 사실.
+
+- Windows 1.1.3 설치 폴더 `C:\Program Files\FreeCAD 1.1\bin\`의 실행 파일은 **소문자** `freecad.exe`(GUI)·`freecadcmd.exe`(콘솔). `tasklist`의 이미지 이름도 `freecad.exe`(없으면 CSV 대신 한 줄 INFO 메시지 — 출력을 소문자로 바꿔 `"freecad.exe"` 포함 여부로 판단). 요구 버전이 ≥ 1.0이므로 옛 `FreeCAD.exe`는 대상 아님
+- `freecadcmd.exe --dump-config`는 Python·모듈을 초기화하지 않고 `키=값` 줄을 찍고 끝난다(0.04초, `RunMode=Exit`). 쓰는 키: `ExeVersion=1.1.3`, `UserAppData=C:\Users\<이름>\AppData\Roaming\FreeCAD\v1-1\`(끝에 구분자 포함), `UserConfigPath`(같은 값), `AppHomePath`. `--get-config UserAppData`도 같은 값 한 줄. 이 폴더 아래가 `Mod\`·`user.cfg`·`FreeCAD.log` — exe ↔ Mod 폴더 대응은 경로 이름에서 추측하지 말고 이것으로 읽는다(옛 `%APPDATA%\FreeCAD\Mod`도 같이 존재하지만 1.1은 `v1-1\Mod`를 본다)
+- `user.cfg`는 XML. 애드온 설정은 `FCParamGroup Name="CadXray"`(경로 Root/BaseApp/Preferences/Mod/CadXray) 아래 `FCBool Name="AutoStart" Value="0|1"`, `FCInt Name="Port"`. 기본값으로만 쓰는 동안은 그룹이 비어 있다(`<FCParamGroup Name="CadXray"/>`) → 항목이 없으면 켜짐으로 본다(`settings.get_autostart` 기본 True와 같다). `Workbenches/CadXrayWorkbench` 그룹은 워크벤치 상태라 다른 것
+- GUI 실행 파일 사용법 `FreeCAD [options] File1 File2 ...`(`freecadcmd --help`, 옵션은 공통): 파일 인자로 FCStd·STEP을 함께 열 수 있다. `--single-instance`, `--console`(-c), `--module-path`(-M), `--disable-addon`, `--safe-mode`, `--pass`가 있다. **`.py` 파일 인자가 GUI 모드에서 언제 실행되는지는 확인하지 않았다** → 서버 강제 시작에 쓰지 않고 Auto Start(기본 켜짐)에 의존한다
+- 연결 거부(FreeCAD 없음)는 브릿지에서 약 2초 만에 `ConnectionRefusedError`로 떨어진다(xmlrpc, 127.0.0.1:9877, 실측 2.03초). "무한 대기"는 이 경우가 아니라 포트는 열렸는데 메인 스레드가 안 도는 경우(툴 타임아웃 310~910초)다
+- 자식 프로세스: 콘솔 없는 부모(MCP 서버)에서 콘솔 프로그램(`freecadcmd`·`tasklist`)을 부르면 콘솔 창이 깜빡인다 → `CREATE_NO_WINDOW`. FreeCAD를 띄울 때 stdout/stderr를 상속시키면 MCP stdio 스트림이 깨진다 → DEVNULL + `DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP`(POSIX `start_new_session`)

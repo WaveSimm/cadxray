@@ -47,6 +47,8 @@ gemini mcp add cadxray uvx --from git+https://github.com/WaveSimm/cadxray#subdir
 | Auto Start | 자동시작 켜기/끄기 (기본 켜짐) |
 | Set Port… | 포트 변경 (기본 9877). 바꾸면 등록 명령 끝에 `--port 9878` 을 붙입니다 |
 
+FreeCAD 를 켜 두는 것을 잊어도 됩니다. FreeCAD 가 꺼진 채로 AI 에게 일을 시키면 AI 가 «FreeCAD 를 띄울까요?» 하고 묻고, 허락하면 띄워서 연결될 때까지(최대 60초) 기다린 뒤 이어서 합니다. 매번 묻지 않게 하려면 등록 명령 끝에 `--launch on`, 아예 끄려면 `--launch off`. FreeCAD 가 이미 떠 있는데 응답이 없을 때는 두 번째 FreeCAD 를 띄우지 않습니다.
+
 ## 막히면 — 진단 명령
 
 ```powershell title="터미널"

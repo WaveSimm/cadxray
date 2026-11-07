@@ -18,7 +18,7 @@ import socket
 import sys
 from pathlib import Path
 
-from . import client
+from . import client, launch
 
 ADDON_NAME = "cadxray"
 LEGACY_ADDON_NAME = "CadXray"
@@ -214,6 +214,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "포트가 닫혀 있습니다 - FreeCAD가 꺼져 있거나 서버가 안 떴습니다.",
             "FreeCAD를 켜세요. 자동시작이 꺼져 있으면 워크벤치 'CAD X-ray' → Start Server",
         )
+        b = launch.assess("refused")   # AI가 띄울 수 있는 상황인지 같은 판정을 보여 준다 (7.44)
+        if b["mode"] == "off":
+            print("       자동 실행: 꺼짐 (CADXRAY_LAUNCH=off)")
+        else:
+            if b.get("exe"):
+                state = "AI가 띄울 수 있습니다" if b["can_launch"] else "띄울 수 없습니다"
+                print(f"       자동 실행({b['mode']}): {state} - {b['exe']} (FreeCAD {b.get('freecad_version') or '?'})")
+            for r in b["reasons"]:
+                _bad(f"자동 실행 {r['grade']}: {r['message']}")
     else:
         r = client.call_raw("ping", timeout=10)
         if r.get("ok"):
@@ -250,6 +259,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cadxray", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default=client.default_host(), help="애드온 서버 주소 (기본 127.0.0.1)")
     parser.add_argument("--port", type=int, default=client.default_port(), help="애드온 서버 포트 (기본 9877)")
+    from .server import add_launch_arguments
+
+    add_launch_arguments(parser)
     sub = parser.add_subparsers(dest="cmd")
     p_inst = sub.add_parser("install", help="애드온을 FreeCAD Mod 폴더에 설치")
     p_inst.add_argument("--dev", action="store_true", help="저장소 체크아웃을 심링크로 연결 (개발용)")
@@ -258,6 +270,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("serve", help="MCP 서버 실행 (기본 동작)")
 
     args = parser.parse_args(argv)
+    launch.configure(mode=args.launch, exe=args.freecad_exe, startup_timeout=args.startup_timeout)
     if args.cmd == "install":
         return cmd_install(args)
     if args.cmd == "doctor":

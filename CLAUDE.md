@@ -14,7 +14,7 @@
 
 ## 코드
 - 애드온: FreeCAD 내장 Python(버전에 따라 3.10~3.12)에서 돈다. 외부 패키지 없이 stdlib + PySide만
-- 브릿지: Python ≥3.10, 의존성 `mcp`만. `uv run cadxray`로 실행
+- 브릿지: Python ≥3.10, 의존성 `mcp`만. `uv run cadxray`로 실행. 설정은 CLI 인자·환경변수만(설정 파일 없음)
 - 핸들러는 순수 함수: 입력은 키워드 인자, 출력은 JSON 직렬화 가능한 dict(봉투 형식). 예외는 잡아서 봉투로
 - FreeCAD 객체 접근은 항상 `main_thread.submit`을 통해서. 예외 없음
 - 모든 목록형 응답은 `max_*` 파라미터와 `truncated` 플래그를 가진다. 요약은 전체 기준, 상세는 상한까지
@@ -24,11 +24,12 @@
 
 ## 테스트
 - `"C:\Program Files\FreeCAD 1.1\bin\freecadcmd.exe" tests\in_freecad\test_handlers.py` — 서버 없이 핸들러를 직접 돌린다. GUI가 없어 스크린샷은 SKIP
+- `cd bridge && uv run python -m unittest discover -s ../tests/bridge -v` — 브릿지(자동 실행 가드·launch·연결 실패 봉투) 테스트. FreeCAD 불필요
 - 핸들러를 고쳤으면 `reload_handlers` 툴로 다시 읽는다. `init_gui.py`·`rpc_server.py`·`handlers/__init__.py`·`main_thread.py`를 고쳤을 때만 FreeCAD 재시작
 - 브릿지(`bridge/`)를 고쳤으면 Claude Code에서 `/mcp` → Reconnect
 
 ## 진단 워크플로 (이 MCP를 쓰는 Claude용)
-1. `ping` → 연결·버전 확인. `freecad_version`이 1.0인지 1.1인지 기억한다
+1. `ping` → 연결·버전 확인. `freecad_version`이 1.0인지 1.1인지 기억한다. 연결 실패(`error_code: freecad_unreachable`)면 `launch` 블록을 본다: `can_launch`가 true면 `reasons[].message`와 함께 **FreeCAD를 띄울지 사용자에게 묻고**, 허락하면 `launch_freecad`(설치가 여럿이면 `exe`로 고른 것) → 다시 `ping`. `grade`가 deny거나 `error_code`가 `freecad_busy`(포트 열림·무응답)면 띄우지 않고 사유만 전한다. **허락 없이 `launch_freecad`를 부르지 않는다**(절차는 `.claude/skills/freecad-launch`)
 2. `list_documents` → 대상 문서 확정. 여러 개면 사용자에게 묻는다
 3. `get_document_graph` (기본 `max_objects`) → `invalid_objects`와 `summary`부터 본다. `warnings`에 "dof/fully_constrained 값이 서로 맞지 않습니다"가 있으면 그 스케치는 4번으로
 4. 문제 객체가 스케치면 `get_sketch_diagnostics`, 형상이면 `analyze_shape`, 그 외는 `inspect_object`
@@ -104,6 +105,7 @@
 - 고정·하중 면에 곡면이 있으면 `setup_analysis`가 2차 요소 중간 절점을 곡면에 둔다(`mesh.second_order_linear: false`, 경고로 알림). 그렇지 않으면 그 면에 하중이 실리지 않는다. `run_analysis`의 `inp_check`에서 `uncovered`(재질 없는 요소)와 `cload_lines`/`dload_lines`(하중 줄)를 본다 — 0이면 툴이 error로 막는다
 - `suggest_reinforcement`의 `hotspot`은 고정면에서 요소 크기 2배 안의 급증(바깥 최대의 2배 초과)을 특이점으로 제외한 것이다. 재질이 여럿이면 절점마다 그 부품의 항복강도를 쓴다. 제외·선택 사유는 `hotspot_selection`, 전체 최대는 `hotspot.global_max`. `safety_factor`는 이 핫스팟 기준이라 `run_analysis`의 값(가장 약한 재질 × 전체 최대)과 다를 수 있다
 - `compare_shapes`에서 `boolean_failed`가 true면 `missing/extra`는 무시하고 `volume_diff`·`area_diff`로만 판단한다
+- `launch_freecad`의 `launched: false, reason: already_running`은 정상(이미 떠 있음). `launch_timeout`은 프로세스를 남긴다 — 사용자가 FreeCAD 창의 대화상자·Auto Start를 확인한 뒤 `ping`만 다시 부른다(다시 띄우지 않는다). `CADXRAY_LAUNCH=on`이면 툴 응답에 `auto_launched`가 붙어 올 수 있다(그 호출 직전에 서버가 FreeCAD를 띄웠다는 뜻 — 사용자에게 알린다)
 
 ### 수정 코드 작성 시 주의
 - FreeCAD 1.1에는 `Sketch.movePoint`가 없다 → `moveGeometry` / `moveGeometries`. `ping`의 버전을 보고 결정한다

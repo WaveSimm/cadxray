@@ -76,6 +76,8 @@ claude mcp add --scope user cadxray -- uv --directory "<이 폴더의 절대경�
 | Auto Start | 자동시작 켜기/끄기 (기본 켜짐) |
 | Set Port… | 포트 변경 (기본 9877). 바꾸면 `claude mcp add` 명령 끝에 `--port 9878`을 붙입니다 |
 
+**FreeCAD가 꺼져 있을 때** — AI가 툴을 부르면 "연결할 수 없습니다"로 끝나지 않고, 띄울 수 있는지(실행 파일·애드온·Auto Start)까지 알려 주고 **사용자에게 띄울지 묻습니다**. 허락하면 `launch_freecad` 툴이 FreeCAD를 띄우고 연결될 때까지(최대 60초) 기다립니다. 묻지 않고 자동으로 띄우려면 등록 명령 끝에 `--launch on`, 아예 끄려면 `--launch off`(환경변수 `CADXRAY_LAUNCH`도 같음). FreeCAD가 여러 버전 설치돼 있으면 `--freecad-exe "C:\Program Files\FreeCAD 1.1\bin\freecad.exe"`로 지정합니다. FreeCAD가 이미 떠 있는데 응답이 없을 때(대화상자·긴 작업)는 두 번째 FreeCAD를 띄우지 않고 창을 확인하라고 합니다.
+
 ## 3. 어느 AI 툴에서 쓰나 — MCP를 지원하는 툴이면 다 됩니다
 
 브릿지는 표준 **MCP(stdio)** 서버라 Claude 말고도 Cursor·VS Code·Windsurf·Codex·Gemini CLI 등 MCP를 지원하는 어느 툴에서나 같은 명령으로 붙습니다. FreeCAD 쪽(1장 첫째 줄, 애드온 설치)은 공통이고, 아래는 **툴별 등록**만 다릅니다. 실행 명령은 어디서나 같습니다:
@@ -86,9 +88,9 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray
 
 | 툴 | 등록 방법 | 확인 |
 |---|---|---|
-| **Claude Code** (CLI·데스크톱 앱, 설정 공유) | 1장의 둘째 줄 `claude mcp add --scope user …` | `/mcp` → `cadxray · connected · 36 tools` |
+| **Claude Code** (CLI·데스크톱 앱, 설정 공유) | 1장의 둘째 줄 `claude mcp add --scope user …` | `/mcp` → `cadxray · connected · 37 tools` |
 | **Claude Desktop** 채팅 앱 | `claude_desktop_config.json`에 아래 JSON (설정 → 개발자 → 설정 편집; Windows `%APPDATA%\Claude\`, macOS `~/Library/Application Support/Claude/`) 후 앱 완전 재시작 | 대화창 도구(🔧)에 `cadxray` |
-| **Cursor** | 설정 → MCP → **Add new global MCP server** 로 `~/.cursor/mcp.json`(프로젝트만이면 `.cursor/mcp.json`)에 아래 JSON | 설정 MCP 목록에 초록 점 + 툴 36개 |
+| **Cursor** | 설정 → MCP → **Add new global MCP server** 로 `~/.cursor/mcp.json`(프로젝트만이면 `.cursor/mcp.json`)에 아래 JSON | 설정 MCP 목록에 초록 점 + 툴 37개 |
 | **VS Code** (Copilot 에이전트 모드) | 명령 팔레트 → **MCP: Add Server** → Command(stdio) → 위 실행 명령. 또는 `.vscode/mcp.json`에 아래 VS Code JSON | Copilot 채팅 도구 목록에 `cadxray` |
 | **Windsurf** | 설정 → Cascade → MCP → **Add server** → `~/.codeium/windsurf/mcp_config.json`에 아래 JSON | Cascade 도구 목록 |
 | **OpenAI Codex CLI** | `codex mcp add cadxray -- uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray` (또는 `~/.codex/config.toml`에 아래 TOML) | `codex mcp list` |
@@ -174,6 +176,7 @@ FreeCAD에서 모델을 열어 두고 Claude Code에 말로 시킵니다.
 | `tracked_recompute` | 재계산 전후 비교 — 고쳐진 것 / 새로 깨진 것 |
 | `get_screenshot` | 3D 뷰 PNG (iso, front, top … 12가지) |
 | `execute_code` | FreeCAD 안에서 Python 실행 (수정용) |
+| `launch_freecad` | FreeCAD가 꺼져 있을 때 띄우고 연결까지 기다림 (사용자 허락 뒤) |
 | `reload_handlers` | 애드온 코드 다시 읽기 (개발용) |
 | `import_step` | STEP/IGES 가져오기 + 생긴 부품 요약 |
 | `find_holes` | 구멍 직경·중심·깊이·관통 여부, 카운터보어·카운터싱크·챔퍼·드릴 끝을 구멍에 붙여서, 같은 직경끼리 패턴·피치. 지름을 ISO 미터나사 표와 대조해 `thread_hint`(M3 탭 드릴 / M6 관통 …)를 **추정**으로 붙임 |
@@ -252,7 +255,7 @@ FreeCAD에서 모델을 열어 두고 Claude Code에 말로 시킵니다.
 ## 6. 문제 해결
 
 **"FreeCAD에 연결할 수 없습니다(127.0.0.1:9877)"**
-FreeCAD가 꺼져 있거나 서버가 안 떴습니다. 먼저 `cadxray doctor`(1장의 긴 명령)를 돌리면 어느 쪽인지 알려 줍니다. FreeCAD가 켜져 있는데도 안 뜨면 리포트 뷰를 보고, **CAD X-ray → Auto Start**가 꺼져 있으면 켭니다.
+FreeCAD가 꺼져 있거나 서버가 안 떴습니다. AI 응답의 `launch` 블록이 어느 쪽인지 알려 줍니다 — 꺼져 있으면 띄울지 물어 오고(허락하면 띄움), FreeCAD는 떠 있는데 포트가 닫혀 있으면 **CAD X-ray → Start Server**를 누르라고 합니다(Auto Start가 꺼져 있으면 켭니다). 터미널에서는 `cadxray doctor`(1장의 긴 명령)가 같은 판정을 보여 줍니다.
 
 **워크벤치 목록에 "CAD X-ray"가 없다**
 `doctor`의 1번 항목이 설치된 폴더와 버전을 보여 줍니다. 폴더가 실제 FreeCAD 버전(v1-0 / v1-1)과 맞는지 FreeCAD **도움말 → 정보**와 대조하고, 다르면 `install --dest "<맞는 Mod 폴더>"`.

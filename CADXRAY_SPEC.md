@@ -344,6 +344,7 @@ def main():
 - `client.py`: `ServerProxy(f"http://{host}:{port}", allow_none=True)`. 소켓 타임아웃은 커스텀 `Transport`로 설정(기본 120초, `execute_code`는 timeout+10). `ConnectionRefusedError`/`socket.timeout`을 잡아 다음 문자열로 반환:
   > FreeCAD에 연결할 수 없습니다(127.0.0.1:9877). FreeCAD를 실행하고 워크벤치 'CAD X-ray'에서 'Start Server'를 누르거나 자동시작을 켜 주세요.
 - 실행 인자: `--host`(기본 127.0.0.1), `--port`(기본 9877). 환경변수 `CADXRAY_PORT`도 허용.
+- 자동 실행 인자(M17, 7.44): `--launch ask|on|off`, `--freecad-exe`, `--startup-timeout`. 환경변수 `CADXRAY_LAUNCH`·`CADXRAY_FREECAD_EXE`·`CADXRAY_STARTUP_TIMEOUT`. 설정 파일(TOML)은 두지 않는다(3.10에 tomllib 없음·의존성 mcp만). 연결 거부 봉투에는 `error_code: "freecad_unreachable"`과 `launch` 블록, 응답 타임아웃 봉투에는 `error_code: "freecad_busy"`가 붙는다
 - 툴 docstring은 Claude가 읽는 사용 설명서다. **언제 부르는지**를 한 줄씩 넣는다.
 - `pyproject.toml`: `requires-python = ">=3.10"`, `dependencies = ["mcp>=1.2"]`, `[project.scripts] cadxray = "cadxray.server:main"`, 빌드 백엔드 hatchling.
 
@@ -609,6 +610,23 @@ STL/OBJ/PLY/3MF 메시를 **참고용 Mesh 객체**로 읽는다(변환하지 �
 ### 7.41 `get_mass_properties`의 `stability` (M13 부가)
 - `stability=True`: 바닥(bbox ZMin에 납작한 면)의 정점으로 볼록껍질을 만들고 무게중심 XY가 그 안에 있는지, 가장 가까운 변까지 거리 `margin_mm`, 무게중심 높이로 `tip_over_deg = atan(margin/h)`, `verdict` stable(≥10°)/tippy/unstable(밖). `offset_from_bbox_center`로 편심도 준다
 
+### 7.44 `launch_freecad` (M17, 2026-11-07 추가)
+- 목적: 연결이 **거부**됐을 때(FreeCAD 없음·서버 안 뜸) 대기하거나 "켜 주세요"로 끝내는 대신, **띄울 수 있는지와 방법을 응답에 담아** 즉시 돌려주고 사용자가 허락하면 띄운다. 기본은 묻기(`ask`). 원안(`E:\claude\FamilyTree\CADXRAY_AUTOLAUNCH_SPEC.md`, 2026-11-07)에서 축소: TOML 설정·쿨다운·자원(메모리·배터리) 체크·`unattended`·헤드리스 폴백·`closeDocument` 금지는 제외 — 헤드리스는 12장 제외 결정과 충돌하고 애드온이 GUI에서만 뜬다, 자원 체크는 외부 패키지가 필요하다, `unattended`는 `off`와 같다, 3.10엔 tomllib이 없다
+- 브릿지 전용(애드온 변경 없음). 모듈 `bridge/src/cadxray/launch.py`. 사실 근거는 api-notes 21장
+- 설정(환경변수 / CLI 인자): `CADXRAY_LAUNCH` / `--launch` = `ask`(기본)·`on`·`off`; `CADXRAY_FREECAD_EXE` / `--freecad-exe`(비우면 자동 탐색); `CADXRAY_STARTUP_TIMEOUT` / `--startup-timeout`(기본 60초). 설정 파일은 두지 않는다
+- 모든 툴 공통: `client.call_raw`가 연결 거부를 잡는 그 자리에서 `launch.assess("refused")`를 붙인다(툴마다 사전 연결 시도를 추가하지 않는다). 응답 타임아웃(포트 열림·무응답)에는 `assess("timeout")`(deny)과 `error_code: "freecad_busy"`
+  ```json
+  {"ok": false, "error": "FreeCAD에 연결할 수 없습니다(127.0.0.1:9877). ...", "error_code": "freecad_unreachable",
+   "launch": {"mode": "ask", "can_launch": true, "grade": "ok", "reasons": [], "exe": "C:\\Program Files\\FreeCAD 1.1\\bin\\freecad.exe",
+              "candidates": ["..."], "freecad_version": "1.1.3", "how": "사용자에게 띄울지 물어 허락을 받은 뒤 launch_freecad를 ..."}}
+  ```
+- 가드(코드 / 등급 / 조건): `process_exists_port_closed` deny — FreeCAD 프로세스는 있는데 포트 닫힘(서버 미시작·포트 불일치, 두 번째 인스턴스 금지) · `port_open_no_response` deny — 포트는 열렸는데 응답 타임아웃(대화상자·긴 작업) · `exe_not_found` deny · `addon_missing_in_exe` deny — exe의 `UserAppData/Mod`에 `cadxray`/`CadXray` 없음 · `exe_ambiguous` warn — 후보 2개 이상(`launch_freecad(exe=)`로 고른다) · `autostart_off` warn — user.cfg의 Mod/CadXray/AutoStart=0. `grade`는 가장 높은 등급, `can_launch = grade != deny`. deny는 `on`과 명시 호출을 모두 막고, warn은 `on`만 막는다(명시 호출은 통과). `reasons[].message`는 사용자에게 그대로 보여 줄 문장
+- 상태 진단: 프로세스는 Windows `tasklist /FI "IMAGENAME eq freecad.exe" /FO CSV /NH`(출력 소문자에 `"freecad.exe"` 포함 여부), POSIX `pgrep -x FreeCAD|freecad`(freecadcmd 제외). exe 탐색은 설정 → PATH(`freecad`/`FreeCAD`) → `%ProgramFiles%\FreeCAD*\bin\freecad.exe`·`%LOCALAPPDATA%\Programs\FreeCAD*` → `/Applications/FreeCAD*.app/Contents/MacOS/FreeCAD` → `/usr/bin/freecad`·snap·`~/Applications/*.AppImage`·flatpak exports(realpath로 중복 제거). exe의 버전·설정 폴더는 같은 폴더의 `freecadcmd --dump-config`의 `ExeVersion`·`UserAppData`(0.05초, 캐시). 콘솔 프로그램은 `CREATE_NO_WINDOW`로 창 깜빡임 방지
+- `launch_freecad(file=None, exe=None)`: 포트가 열려 있으면 `ping` → `{"launched": false, "reason": "already_running"}`(응답 없으면 `freecad_busy`). `off`면 `launch_disabled`. deny면 그 코드로 오류(`launch` 블록 동봉). 후보가 여럿인데 `exe`가 없으면 `exe_ambiguous`. `file`이 없는 경로면 `file_not_found`. 띄울 때 stdin/stdout/stderr는 DEVNULL(**MCP stdio 스트림 보호**), Windows `DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP`, POSIX `start_new_session`, cwd는 홈 — 브릿지가 죽어도 FreeCAD는 남는다. 0.5초마다 포트를 보고 열리면 `ping`까지 확인 → `{"launched": true, "pid", "exe", "file", "addon_ready": true, "elapsed_s", "freecad_version", "documents"}`, warn 사유는 `warnings`. 프로세스가 먼저 죽으면 `launch_failed`(exit_code), 시간 안에 안 열리면 `launch_timeout`(프로세스는 둔다, 메시지에 복구 대화상자·Auto Start 확인)
+- `mode=on`: 가드가 ok/info이고 exe가 하나면 `call_raw`가 띄운 뒤 원래 호출을 한 번 다시 하고 응답에 `auto_launched`(launch 결과 data)를 붙인다. 실패하면 `launch.auto_launch_error`. 재진입 방지: `launch` 내부의 `ping`은 `allow_launch=False`, `is_launching()`이면 블록만 붙인다
+- `cadxray doctor`: 포트가 닫혀 있으면 같은 판정(exe·버전·사유)을 출력
+- Claude 쪽 기대 동작(CLAUDE.md 워크플로 1번·`.claude/skills/freecad-launch/SKILL.md`): `reasons[].message`를 그대로 보여 주고 허락을 받은 뒤에만 `launch_freecad`. deny·busy면 묻지 않고 사유만 전한다. `launch_timeout` 뒤에는 다시 띄우지 않고 `ping`만
+
 ---
 
 ## 8. Claude Code 연결
@@ -746,6 +764,12 @@ FreeCAD 1.1은 CalculiX(ccx)·Gmsh를 동봉한다(bin/). FEM 워크벤치를 �
 1. `trace_links` (7.42) — `handlers/links.py`
 2. CLAUDE.md 워크플로: 문서 그래프에 App::Link가 많거나 Invalid Link가 있으면 trace_links → problems 번호 목록 → 연결 문서 이름으로 기존 진단
 3. **완료 기준**: `T14_links`(임시 폴더에 저장한 T14_part.FCStd의 Body를 T14_asm.FCStd가 Link·Link의 Link·Link 배열 3개·로컬 Link로 참조)에서 외부 Link 3개, LinkOfLink의 최종 대상 Body(hops 2), 인스턴스 5, 문서 사슬 depth 0/1과 파일 경로, 연결 문서의 Invalid(BadExtrude)가 problems에, 로컬 Link는 include_local일 때만. 파일을 치운 채 열면 "Link not restored"를 broken_link로 파싱(라이브 확인)
+
+### M17 — FreeCAD 자동 실행 (M16 이후, 2026-11-07 추가)
+1. `bridge/src/cadxray/launch.py` + `client.call_raw`의 `launch` 블록(`error_code` freecad_unreachable / freecad_busy) + `launch_freecad` 툴 (7.44). CLI·server 인자 `--launch`·`--freecad-exe`·`--startup-timeout`, `doctor`에 판정 출력. 애드온은 바꾸지 않는다
+2. `tests/bridge/test_launch.py`(unittest, FreeCAD 불필요 — `cd bridge && uv run python -m unittest discover -s ../tests/bridge -v`): 가드 6종·등급 합성·`off`·`on` 자동 실행과 재시도·재진입 방지·`launch` 성공/타임아웃/즉시 종료/already_running/busy·user.cfg와 dump-config 파싱
+3. CLAUDE.md 워크플로 1번과 읽을 때 주의, `.claude/skills/freecad-launch/SKILL.md`, README(2·3·4·6장)·사이트(문제 해결·툴 표 37개), api-notes 21장
+4. **완료 기준**: FreeCAD를 끈 상태에서 `ping`이 2초 안에 `freecad_unreachable` + `can_launch: true`(사유 없음, exe = 설치 경로) → `launch_freecad` → 60초 안에 `addon_ready: true`·`freecad_version` → 이어서 `ping` 성공. FreeCAD가 떠 있을 때 `launch_freecad`는 `already_running`. 브릿지 테스트 전부 통과
 
 ---
 

@@ -67,11 +67,51 @@ def _not_connected() -> dict:
     }
 
 
-def call_raw(tool: str, params: dict | None = None, timeout: float = DEFAULT_TIMEOUT) -> dict:
+def _busy(timeout: float) -> dict:
+    """포트는 열렸는데 응답이 없다 — 대화상자·긴 작업. 띄우지 않는다(7.44)."""
+    from . import launch
+
+    return {
+        "ok": False,
+        "error": (
+            f"FreeCAD 응답이 {timeout:.0f}초 안에 오지 않았습니다. "
+            "FreeCAD가 무거운 작업 중이거나 멈춰 있을 수 있습니다."
+        ),
+        "error_code": "freecad_busy",
+        "launch": launch.assess("timeout", timeout=timeout),
+    }
+
+
+def _unreachable(tool: str, params: dict, timeout: float, allow_launch: bool) -> dict:
+    """연결 거부 봉투. 띄울 수 있는지·어떻게를 `launch` 블록으로 붙이고,
+    mode=on이고 가드가 깨끗하면 띄운 뒤 원래 호출을 한 번 다시 한다 (7.44).
+    """
+    env = _not_connected()
+    env["error_code"] = "freecad_unreachable"
+    if not allow_launch:
+        return env
+    from . import launch
+
+    if launch.is_launching():   # launch 안에서 부른 ping — 재진입 방지
+        return env
+    block = launch.assess("refused")
+    env["launch"] = block
+    if block["mode"] == "on" and block["can_launch"] and block["exe"] and block["grade"] in ("ok", "info"):
+        res = launch.launch()
+        if res.get("ok"):
+            retry = call_raw(tool, params, timeout, allow_launch=False)
+            retry["auto_launched"] = res.get("data")
+            return retry
+        env["launch"]["auto_launch_error"] = res.get("error")
+    return env
+
+
+def call_raw(tool: str, params: dict | None = None, timeout: float = DEFAULT_TIMEOUT, allow_launch: bool = True) -> dict:
     """툴을 호출하고 응답 봉투(dict)를 그대로 돌려준다.
 
     params는 dict로 받는다(**kwargs가 아니다). 툴 인자에 `timeout` 같은 이름이
     있어도 이 함수의 인자와 충돌하지 않게 하기 위함이다.
+    allow_launch=False면 연결 거부 때 `launch` 블록을 붙이지 않는다(launch 모듈 내부 호출용).
     """
     params = params or {}
     proxy = xmlrpc.client.ServerProxy(
@@ -83,16 +123,10 @@ def call_raw(tool: str, params: dict | None = None, timeout: float = DEFAULT_TIM
         raw = proxy.call(tool, json.dumps(params, ensure_ascii=False, default=str))
     except (ConnectionRefusedError, socket.gaierror, OSError) as e:
         if isinstance(e, socket.timeout) or isinstance(e, TimeoutError):
-            return {
-                "ok": False,
-                "error": (
-                    f"FreeCAD 응답이 {timeout:.0f}초 안에 오지 않았습니다. "
-                    "FreeCAD가 무거운 작업 중이거나 멈춰 있을 수 있습니다."
-                ),
-            }
-        return _not_connected()
+            return _busy(timeout)
+        return _unreachable(tool, params, timeout, allow_launch)
     except http.client.HTTPException:
-        return _not_connected()
+        return _unreachable(tool, params, timeout, allow_launch)
     except xmlrpc.client.Fault as e:
         return {"ok": False, "error": f"애드온 오류: {e.faultString}"}
 

@@ -13,7 +13,11 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray d
 
 ## "Cannot connect to FreeCAD (127.0.0.1:9877)"
 
-FreeCAD is closed, or the server did not start. Launch FreeCAD and check the Report view for `[CAD X-ray] 서버 시작`. If it is missing, check whether **CAD X-ray → Auto Start** is off in the workbench menu, and turn it on.
+FreeCAD is closed, or the server did not start. The AI's answer tells you which.
+
+- **FreeCAD is closed** — the AI asks «Shall I launch FreeCAD?». If you agree it starts FreeCAD and waits for the connection (up to 60 s). To skip the question append `--launch on` to the registration command, `--launch off` to disable it. With several FreeCAD versions, point `--freecad-exe "C:\Program Files\FreeCAD 1.1\bin\freecad.exe"` at the one to use.
+- **FreeCAD is running but the port is closed** — the server did not start. Check the Report view for `[CAD X-ray] 서버 시작`; if it is missing, click **CAD X-ray → Start Server** in the workbench menu and turn **Auto Start** on if it is off. The AI never starts a second FreeCAD in this case.
+- **The port is open but nothing answers** («no response within N s») — a save/recovery dialog is open or a long job is running in FreeCAD. Check the window.
 
 ## "CAD X-ray" is missing from the workbench list
 
@@ -27,7 +31,7 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray i
 
 Either a server is already running (two copies of FreeCAD) or another program has the port. Run only one FreeCAD. If that does not help, use **Set Port…** to switch to 9878 and re-register with `--port 9878` appended.
 
-## Fewer than 36 tools / new features missing
+## Fewer than 37 tools / new features missing
 
 Your AI tool is holding an old tool list. In Claude Code: `/mcp` → `cadxray` → **Reconnect**. For Codex and Gemini, restart the tool.
 

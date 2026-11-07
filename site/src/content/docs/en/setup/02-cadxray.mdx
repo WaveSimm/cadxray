@@ -47,6 +47,8 @@ The addon's messages are in Korean for now; that line means "server started, 36 
 | Auto Start | Toggle automatic start (on by default) |
 | Set Port… | Change the port (9877 by default). If you change it, add `--port 9878` to the end of the registration command |
 
+You do not have to remember to start FreeCAD. If you give the AI a job while FreeCAD is closed, it asks «Shall I launch FreeCAD?», and if you agree it starts FreeCAD, waits for the connection (up to 60 s) and carries on. Append `--launch on` to the registration command to skip the question, `--launch off` to disable it. If FreeCAD is already running but not responding, no second instance is started.
+
 ## Stuck? The diagnostic command
 
 ```powershell title="Terminal"

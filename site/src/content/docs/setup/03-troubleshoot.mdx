@@ -13,7 +13,11 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray d
 
 ## "FreeCAD 에 연결할 수 없습니다 (127.0.0.1:9877)"
 
-FreeCAD 가 꺼져 있거나 서버가 안 떴습니다. FreeCAD 를 켜고 리포트 뷰에 `[CAD X-ray] 서버 시작` 이 있는지 봅니다. 없으면 워크벤치 **CAD X-ray → Auto Start** 가 꺼져 있는지 확인하고 켭니다.
+FreeCAD 가 꺼져 있거나 서버가 안 떴습니다. AI 의 답이 어느 쪽인지 알려 줍니다.
+
+- **FreeCAD 가 꺼져 있으면** AI 가 «FreeCAD 를 띄울까요?» 하고 묻습니다. 허락하면 띄우고 연결될 때까지(최대 60초) 기다립니다. 매번 묻지 않게 하려면 등록 명령 끝에 `--launch on`, 끄려면 `--launch off`. FreeCAD 가 여러 버전이면 `--freecad-exe "C:\Program Files\FreeCAD 1.1\bin\freecad.exe"` 로 지정합니다.
+- **FreeCAD 는 떠 있는데 포트가 닫혀 있으면** 서버가 안 뜬 것입니다. 리포트 뷰에 `[CAD X-ray] 서버 시작` 이 있는지 보고, 없으면 워크벤치 **CAD X-ray → Start Server** 를 누릅니다. **Auto Start** 가 꺼져 있으면 켭니다. AI 는 이때 두 번째 FreeCAD 를 띄우지 않습니다.
+- **포트는 열렸는데 응답이 없으면**(«응답이 N초 안에 오지 않았습니다») FreeCAD 창에 저장·복구 대화상자가 떠 있거나 긴 작업 중입니다. 창을 확인합니다.
 
 ## 워크벤치 목록에 "CAD X-ray" 가 없다
 
@@ -27,7 +31,7 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray i
 
 이미 서버가 떠 있거나(FreeCAD 두 개) 다른 프로그램이 쓰고 있습니다. FreeCAD 는 하나만 켭니다. 그래도 안 되면 **Set Port…** 로 9878 로 바꾸고 AI 툴 등록 명령 끝에 `--port 9878` 을 붙여 다시 등록합니다.
 
-## 툴이 36개보다 적게 보인다 / 새 기능이 안 보인다
+## 툴이 37개보다 적게 보인다 / 새 기능이 안 보인다
 
 AI 툴이 옛 목록을 들고 있는 것입니다. Claude Code 는 `/mcp` → `cadxray` → **Reconnect**. Codex·Gemini 는 툴을 껐다 켭니다.
 

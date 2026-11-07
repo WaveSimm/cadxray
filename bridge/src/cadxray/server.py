@@ -9,7 +9,7 @@ import argparse
 import base64
 import json
 
-from . import client
+from . import client, launch
 from ._mcp_compat import Image, Server
 
 mcp = Server("cadxray")
@@ -709,12 +709,39 @@ def reload_handlers() -> str:
     return client.call("reload_handlers", timeout=60)
 
 
+@mcp.tool()
+def launch_freecad(file: str | None = None, exe: str | None = None) -> str:
+    """FreeCAD를 띄우고 애드온이 연결될 때까지 기다린다 (M17). **사용자가 허락한 뒤에만** 부른다.
+
+    다른 툴이 error_code "freecad_unreachable"과 launch.can_launch=true를 돌려줬을 때,
+    launch.reasons[].message를 사용자에게 보여 주고 띄울지 물어 허락을 받은 뒤 호출한다.
+    launch.grade가 "deny"거나 error_code가 "freecad_busy"(포트 열림·무응답)면 부르지 않는다 — 사유만 전한다.
+
+    file: 띄우면서 열 FCStd/STEP 경로(선택). exe: launch.candidates가 여럿일 때 사용자가 고른 실행 파일.
+    이미 떠 있으면 launched=false, reason=already_running. 포트가 열릴 때까지 최대 CADXRAY_STARTUP_TIMEOUT초(기본 60) 기다린다.
+    launch_timeout이면 프로세스는 남는다 — 사용자가 FreeCAD 창(복구 대화상자·Auto Start)을 확인한 뒤 ping만 다시 부른다.
+    """
+    return json.dumps(launch.launch(file=file, exe=exe), ensure_ascii=False, indent=2)
+
+
+def add_launch_arguments(parser: argparse.ArgumentParser) -> None:
+    """자동 실행 인자 (7.44). cli.py와 공유한다. 기본값은 환경변수(CADXRAY_LAUNCH 등)."""
+    parser.add_argument("--launch", choices=launch.MODES, default=None,
+                        help="FreeCAD가 꺼져 있을 때: ask(묻기, 기본) | on(자동으로 띄움) | off(띄우지 않음). 환경변수 CADXRAY_LAUNCH")
+    parser.add_argument("--freecad-exe", default=None,
+                        help="FreeCAD 실행 파일 경로(비우면 자동 탐색). 환경변수 CADXRAY_FREECAD_EXE")
+    parser.add_argument("--startup-timeout", type=float, default=None,
+                        help="띄운 뒤 포트가 열릴 때까지 기다리는 초(기본 60). 환경변수 CADXRAY_STARTUP_TIMEOUT")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cadxray")
     parser.add_argument("--host", default=client.default_host())
     parser.add_argument("--port", type=int, default=client.default_port())
+    add_launch_arguments(parser)
     args = parser.parse_args()
     client.configure(args.host, args.port)
+    launch.configure(mode=args.launch, exe=args.freecad_exe, startup_timeout=args.startup_timeout)
     mcp.run()
 
 
