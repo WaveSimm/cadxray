@@ -96,15 +96,73 @@ def installed_addons() -> list[tuple[Path, str | None, bool]]:
     for mod in mod_candidates():
         for name in (ADDON_NAME, LEGACY_ADDON_NAME):
             target = mod / name
-            if target.is_dir() or target.is_symlink():
+            if target.is_dir() or _is_link(target):
                 # 대소문자를 가리지 않는 파일 시스템에서는 cadxray와 CadXray가 같은 폴더다 → 한 번만
                 if any(os.path.normcase(str(target)) == os.path.normcase(str(p)) for p, _, _ in out):
                     continue
-                out.append((target, addon_version(target), target.is_symlink()))
+                out.append((target, addon_version(target), _is_link(target)))
     return out
 
 
 # --- install --------------------------------------------------------------------
+
+
+def install_targets() -> list[Path]:
+    """--dest 를 안 줬을 때 설치할 Mod 폴더들.
+
+    FreeCAD 버전마다 설정 폴더가 따로다(v1-1, v26-3 …). 여러 버전을 같이 쓰는 PC에서는 **존재하는 버전별 폴더 전부**에 넣는다 —
+    한 곳에만 넣으면 다른 버전은 옛 애드온으로 남는다(26.3은 첫 실행 때 1.1의 Mod를 복사해 오므로 옛 사본이 생긴다).
+    버전별 폴더가 하나도 없으면 예전처럼 처음 존재하는 후보 하나."""
+    existing = [p for p in mod_candidates() if p.is_dir()]
+    versioned = [p for p in existing if re.fullmatch(r"v\d+-\d+", p.parent.name)]
+    return versioned or existing[:1]
+
+
+def _is_link(p: Path) -> bool:
+    """심링크 또는 Windows junction. junction은 is_symlink()가 False라 따로 본다(rmtree하면 대상까지 지울 수 있다)."""
+    isjunction = getattr(os.path, "isjunction", None)
+    return p.is_symlink() or bool(isjunction and isjunction(p))
+
+
+def _remove_existing(old: Path) -> None:
+    if not (_is_link(old) or old.exists()):
+        return
+    print(f"기존 설치를 지웁니다: {old}")
+    if old.is_symlink() or old.is_file():
+        old.unlink()
+    elif _is_link(old):
+        os.rmdir(old)            # junction: 연결만 지운다(대상 폴더는 그대로)
+    else:
+        shutil.rmtree(old)
+
+
+def _install_one(src: Path, dest_dir: Path, dev: bool) -> tuple[Path, str]:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    target = dest_dir / ADDON_NAME
+    for old in (target, dest_dir / LEGACY_ADDON_NAME):   # 0.6 이하의 Mod/CadXray(옛 레이아웃)도 치운다 — 둘 다 있으면 서버가 두 번 뜬다
+        _remove_existing(old)
+
+    def copy_parts() -> None:
+        # 저장소 루트 전체가 아니라 애드온에 필요한 것만 (freecad/, package.xml, LICENSE)
+        target.mkdir(parents=True, exist_ok=True)
+        for part in ADDON_PARTS:
+            sp = src / part
+            if sp.is_dir():
+                shutil.copytree(sp, target / part, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            elif sp.is_file():
+                shutil.copy2(sp, target / part)
+
+    mode = "복사"
+    if dev:
+        try:
+            target.symlink_to(src, target_is_directory=True)   # 저장소 루트를 통째로 — FreeCAD는 freecad/ 만 본다
+            mode = "심링크"
+        except (OSError, NotImplementedError) as e:
+            print(f"심링크 실패({e}) - 복사로 전환합니다. (Windows는 개발자 모드가 필요합니다)")
+            copy_parts()
+    else:
+        copy_parts()
+    return target, mode
 
 
 def cmd_install(args: argparse.Namespace) -> int:
@@ -120,47 +178,22 @@ def cmd_install(args: argparse.Namespace) -> int:
             return 1
 
     if args.dest:
-        dest_dir = Path(args.dest).expanduser()
+        dests = [Path(args.dest).expanduser()]
     else:
-        dest_dir = next((p for p in mod_candidates() if p.is_dir()), None)
-        if dest_dir is None:
+        dests = install_targets()
+        if not dests:
             print("FreeCAD Mod 폴더를 찾지 못했습니다. FreeCAD를 한 번 실행한 뒤 다시 하거나 --dest 로 지정하세요.")
             for p in mod_candidates():
                 print("   후보:", p)
             return 1
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    target = dest_dir / ADDON_NAME
+        if len(dests) > 1:
+            print(f"FreeCAD 설정 폴더가 {len(dests)}개 있어 모두에 설치합니다 (한 곳만 원하면 --dest):")
+            for p in dests:
+                print("   ", p)
 
-    for old in (target, dest_dir / LEGACY_ADDON_NAME):   # 0.6 이하의 Mod/CadXray(옛 레이아웃)도 치운다 — 둘 다 있으면 서버가 두 번 뜬다
-        if old.is_symlink() or old.exists():
-            print(f"기존 설치를 지웁니다: {old}")
-            if old.is_symlink() or old.is_file():
-                old.unlink()
-            else:
-                shutil.rmtree(old)
-
-    def copy_parts() -> None:
-        # 저장소 루트 전체가 아니라 애드온에 필요한 것만 (freecad/, package.xml, LICENSE)
-        target.mkdir(parents=True, exist_ok=True)
-        for part in ADDON_PARTS:
-            sp = src / part
-            if sp.is_dir():
-                shutil.copytree(sp, target / part, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-            elif sp.is_file():
-                shutil.copy2(sp, target / part)
-
-    mode = "복사"
-    if args.dev:
-        try:
-            target.symlink_to(src, target_is_directory=True)   # 저장소 루트를 통째로 — FreeCAD는 freecad/ 만 본다
-            mode = "심링크"
-        except (OSError, NotImplementedError) as e:
-            print(f"심링크 실패({e}) - 복사로 전환합니다. (Windows는 개발자 모드가 필요합니다)")
-            copy_parts()
-    else:
-        copy_parts()
-
-    print(f"애드온 {mode} 완료: {target}  (버전 {addon_version(target) or '?'})")
+    for dest_dir in dests:
+        target, mode = _install_one(src, dest_dir, args.dev)
+        print(f"애드온 {mode} 완료: {target}  (버전 {addon_version(target) or '?'})")
     print()
     print("다음 단계:")
     print("  1. FreeCAD를 껐다가 다시 켭니다 - 서버가 자동으로 시작됩니다 (리포트 뷰에 '서버 시작 ... 9877')")
@@ -194,6 +227,19 @@ def _bad(msg: str, fix: str | None = None) -> None:
         print(f"       → {fix}")
 
 
+def _addon_for_version(found, freecad_version):
+    """실행 중인 FreeCAD 버전(예: '26.3.0')의 설정 폴더(v26-3)에 있는 설치. 못 찾으면 첫 번째."""
+    if not found:
+        return None
+    parts = str(freecad_version or "").split(".")
+    if len(parts) >= 2:
+        tag = f"v{parts[0]}-{parts[1]}"
+        for item in found:
+            if item[0].parent.parent.name == tag:
+                return item
+    return found[0]
+
+
 def cmd_doctor(args: argparse.Namespace) -> int:
     problems = 0
     print(f"cadxray doctor  (Python {sys.version.split()[0]}, {sys.platform})")
@@ -208,6 +254,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             print(f"       후보 폴더: {p}  ({'있음' if p.is_dir() else '없음'})")
     for path, ver, link in found:
         _ok(f"{path}  버전 {ver or '?'}  {'(심링크 - 개발용)' if link else ''}")
+    vers = {v for _, v, _ in found if v}
+    if len(vers) > 1:
+        problems += 1
+        _bad(f"설치된 폴더마다 애드온 버전이 다릅니다({', '.join(sorted(vers))}). FreeCAD 버전에 따라 옛 애드온이 뜹니다.", "cadxray install  (모든 버전 폴더에 다시 설치)")
 
     print("2. FreeCAD 서버 (127.0.0.1:%d)" % client.default_port())
     host, port = client.default_host(), client.default_port()
@@ -241,8 +291,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if r.get("ok"):
             d = r["data"]
             _ok(f"FreeCAD {d.get('freecad_version')}  GUI={d.get('gui')}  애드온 {d.get('addon_version')}  열린 문서 {d.get('documents')}개")
-            if found and d.get("addon_version") and found[0][1] and d["addon_version"] != found[0][1]:
-                _bad(f"실행 중인 애드온({d['addon_version']})과 설치된 파일({found[0][1]})의 버전이 다릅니다.", "FreeCAD를 재시작하세요.")
+            mine = _addon_for_version(found, d.get("freecad_version"))
+            if mine and d.get("addon_version") and mine[1] and d["addon_version"] != mine[1]:
+                _bad(f"실행 중인 애드온({d['addon_version']})과 설치된 파일({mine[1]}, {mine[0]})의 버전이 다릅니다.", "FreeCAD를 재시작하세요.")
         else:
             problems += 1
             _bad(f"포트는 열렸지만 ping 실패: {r.get('error')}", "다른 프로그램이 9877을 쓰고 있을 수 있습니다. CAD X-ray → Set Port… 로 바꾸세요.")
