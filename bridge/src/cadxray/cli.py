@@ -45,28 +45,38 @@ def repo_addon_dir() -> Path | None:
     return p if (p / "freecad" / "cadxray").is_dir() else None
 
 
+def _versioned(base: Path) -> list[Path]:
+    """base 아래 버전별 설정 폴더(v26-3, v1-1 …)의 Mod. 새 버전이 앞. 폴더가 없으면 알려진 이름으로."""
+    def key(p: Path) -> tuple[int, ...]:
+        return tuple(int(x) for x in re.findall(r"\d+", p.name))
+
+    try:
+        found = [p for p in base.iterdir() if p.is_dir() and re.fullmatch(r"v\d+-\d+", p.name)]
+    except OSError:
+        found = []
+    names = [p.name for p in sorted(found, key=key, reverse=True)]
+    for n in ("v26-3", "v1-1"):
+        if n not in names:
+            names.append(n)
+    return [base / n / "Mod" for n in names]
+
+
 def mod_candidates() -> list[Path]:
-    """OS별 FreeCAD Mod 폴더 후보. 존재하는 것을 앞에 둔다."""
+    """OS별 FreeCAD Mod 폴더 후보. 존재하는 것을 앞에 둔다(버전별 폴더는 새 버전부터)."""
     home = Path.home()
     out: list[Path] = []
     if sys.platform == "darwin":
         base = home / "Library" / "Application Support" / "FreeCAD"
-        out += [base / "v1-1" / "Mod", base / "v1-0" / "Mod", base / "Mod"]
+        out += _versioned(base) + [base / "Mod"]
     elif os.name == "nt":
         appdata = Path(os.environ.get("APPDATA", home / "AppData" / "Roaming"))
         base = appdata / "FreeCAD"
-        out += [base / "v1-1" / "Mod", base / "v1-0" / "Mod", base / "Mod"]
+        out += _versioned(base) + [base / "Mod"]
     else:
         base = home / ".local" / "share" / "FreeCAD"
-        out += [
-            base / "v1-1" / "Mod",
-            base / "v1-0" / "Mod",
-            base / "Mod",
-            home / ".FreeCAD" / "Mod",
-            home / ".var" / "app" / "org.freecad.FreeCAD" / "data" / "FreeCAD" / "v1-1" / "Mod",
-            home / ".var" / "app" / "org.freecad.FreeCAD" / "data" / "FreeCAD" / "Mod",
-            home / "snap" / "freecad" / "common" / "Mod",
-        ]
+        flat = home / ".var" / "app" / "org.freecad.FreeCAD" / "data" / "FreeCAD"
+        out += _versioned(base) + [base / "Mod", home / ".FreeCAD" / "Mod"]
+        out += _versioned(flat) + [flat / "Mod", home / "snap" / "freecad" / "common" / "Mod"]
     existing = [p for p in out if p.is_dir()]
     return existing + [p for p in out if p not in existing]
 
@@ -87,6 +97,9 @@ def installed_addons() -> list[tuple[Path, str | None, bool]]:
         for name in (ADDON_NAME, LEGACY_ADDON_NAME):
             target = mod / name
             if target.is_dir() or target.is_symlink():
+                # 대소문자를 가리지 않는 파일 시스템에서는 cadxray와 CadXray가 같은 폴더다 → 한 번만
+                if any(os.path.normcase(str(target)) == os.path.normcase(str(p)) for p, _, _ in out):
+                    continue
                 out.append((target, addon_version(target), target.is_symlink()))
     return out
 

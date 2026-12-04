@@ -19,7 +19,7 @@ mcp = Server("cadxray")
 def ping() -> str:
     """FreeCAD 연결과 버전을 확인한다. 다른 툴을 쓰기 전에 가장 먼저 호출한다.
 
-    응답의 freecad_version(1.0 / 1.1)에 따라 쓸 수 있는 API가 달라진다.
+    응답의 freecad_version(1.1.x / 26.3.x)에 따라 쓸 수 있는 API가 달라진다.
     """
     return client.call("ping", timeout=15)
 

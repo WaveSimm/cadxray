@@ -105,9 +105,16 @@ def _remove_page(doc, page_name):
     names = [v.Name for v in page.Views]
     if page.Template is not None:
         names.append(page.Template.Name)
-    for n in names:
-        if doc.getObject(n) is not None:
-            doc.removeObject(n)
+    # 다른 뷰에 매달린 것(치수·풍선·상세 뷰)부터 지운다. 26.3은 치수가 달린 DrawViewPart를 먼저 지우면
+    # "Unknown document '{}'" NameError를 내고 뷰가 남는다 [라이브 26.3.0]. 1.1은 순서와 무관.
+    left = [n for n in names if doc.getObject(n) is not None]
+    while left:
+        alive = set(left)
+        leaves = [n for n in left if not any(o.Name in alive for o in doc.getObject(n).InList)]
+        for n in leaves or left[:1]:
+            if doc.getObject(n) is not None:
+                doc.removeObject(n)
+            left.remove(n)
     doc.removeObject(page_name)
 
 

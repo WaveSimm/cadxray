@@ -461,3 +461,17 @@ FreeCAD 1.x 내장 Assembly를 `execute_code`로 만들 수 있다 (MCP 전용 �
 - GUI 실행 파일 사용법 `FreeCAD [options] File1 File2 ...`(`freecadcmd --help`, 옵션은 공통): 파일 인자로 FCStd·STEP을 함께 열 수 있다. `--single-instance`, `--console`(-c), `--module-path`(-M), `--disable-addon`, `--safe-mode`, `--pass`가 있다. **`.py` 파일 인자가 GUI 모드에서 언제 실행되는지는 확인하지 않았다** → 서버 강제 시작에 쓰지 않고 Auto Start(기본 켜짐)에 의존한다
 - 연결 거부(FreeCAD 없음)는 브릿지에서 약 2초 만에 `ConnectionRefusedError`로 떨어진다(xmlrpc, 127.0.0.1:9877, 실측 2.03초). "무한 대기"는 이 경우가 아니라 포트는 열렸는데 메인 스레드가 안 도는 경우(툴 타임아웃 310~910초)다
 - 자식 프로세스: 콘솔 없는 부모(MCP 서버)에서 콘솔 프로그램(`freecadcmd`·`tasklist`)을 부르면 콘솔 창이 깜빡인다 → `CREATE_NO_WINDOW`. FreeCAD를 띄울 때 stdout/stderr를 상속시키면 MCP stdio 스트림이 깨진다 → DEVNULL + `DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP`(POSIX `start_new_session`)
+
+## 22. FreeCAD 26.3 `[라이브 26.3.0 Windows 확인, 2026-12-05]`
+
+1.1.3과 26.3.0의 freecadcmd에서 같은 스크립트를 돌려 비교했다. 소스 태그 26.3은 아직 받지 않았다(필요할 때 부록 A.2).
+
+- `[26.3.0]` `FreeCAD.Version()[:4]` = `['26', '3', '0', '20261203 (Git shallow)']`. `util.freecad_version()`은 `(26, 3)` — 튜플 비교는 그대로 된다(문자열 비교 금지).
+- `[26.3.0]` 내장 Python **3.13.18** (1.1.3은 3.11.14). 애드온은 stdlib + PySide만 쓰므로 영향 없음.
+- `[26.3.0]` `FreeCAD.getUserAppDataDir()` = `%APPDATA%\FreeCAD\v26-3\`. 26.3 첫 실행 뒤 `v26-3` 폴더에 `v1-1`의 `Mod` 내용이 그대로 들어와 있었다(이 PC에서 관찰; `Mod\cadxray` junction 포함) — 따로 설치하지 않아도 애드온이 로드됐다. 설치 경로는 `C:\Program Files\FreeCAD 26.3\bin\freecad.exe`·`freecadcmd.exe`, `freecadcmd --version` → `FreeCAD 26.3.0 Revision: 20261203 (Git shallow)`.
+- `[26.3.0]` **FEM 메시**: `Fem::FemMeshGmsh`의 `GroupsOfNodes` 속성이 없다(릴리스 노트 PR #29440). Gmsh 그룹은 `EdgeN`·`FaceN`·`SolidN`(요소)과 `VertexN`(0DElement)만 생기고 1.1의 `*_Nodes` 절점 그룹은 없다. 솔리드의 절점은 `fm.getGroupElements(SolidN)`의 각 요소에 `fm.getElementNodes(e)`. 같은 형상·같은 크기에서 요소 수가 조금 다르다(두 상자 4 mm: 1.1.3 573개, 26.3 552개) — 테스트는 개수가 아니라 조건으로 본다.
+- `[26.3.0]` **FEM 해석**: `femtools.ccxtools` 경로(M13~M17 구현)가 그대로 동작한다 — 정적·고유진동수·다중 재질 테스트 통과. 릴리스 노트의 "리팩터된 CalculiX 솔버가 기본"은 GUI 기본값이고 ccxtools는 남아 있다.
+- `[26.3.0]` **TechDraw**: 치수(`DrawViewDimension`)가 참조하는 `DrawViewPart`를 먼저 `removeObject`하면 `NameError: Unknown document '{}'`가 나고 그 뷰가 문서에 남는다. 치수·주석처럼 다른 뷰에 매달린 것부터 지우면 된다(1.1.3은 순서 무관). `drawing._remove_page`는 InList 기준으로 잎부터 지운다.
+- `[26.3.0]` 나머지 핸들러 테스트(스케치 진단·수정, 형상 분석, STEP, 재구성, 메시, 프린트, Link 추적)는 수정 없이 통과. GUI에서 `ping`·`get_document_graph`·`get_screenshot` 왕복 확인.
+- `[1.1.3][26.3.0]` `SketchObject`에 `movePoint` 없음, `moveGeometry`·`moveGeometries` 있음(`hasattr`로 확인).
+- 미확인: Sketcher Text·Group 제약의 `Constraint.Type` 문자열, Pad/Pocket 시작 오프셋·Common 연산·새 패턴·Defeaturing·Cosmetic Thread의 속성 이름, Link 배열의 TypeId, Mass Properties의 Python API. M19~M21에서 확인한다.

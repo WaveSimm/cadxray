@@ -290,18 +290,35 @@ def _bind_material_groups(mesh_obj, an):
     return out
 
 
+def _group_nodes(fm, names, sub):
+    """Gmsh 그룹 'sub'(예: Solid2)의 절점 집합. 그룹이 없으면 None.
+
+    1.1은 GroupsOfNodes로 'SolidN_Nodes' 절점 그룹을 같이 만든다. 26.3은 그 속성이 없어(PR #29440) 요소 그룹
+    'SolidN'만 있다 → 요소의 절점을 모은다 [라이브 26.3.0]."""
+    g = names.get(sub + "_Nodes")
+    if g is not None:
+        return set(fm.getGroupElements(g))
+    g = names.get(sub)
+    if g is None:
+        return None
+    nodes = set()
+    for e in fm.getGroupElements(g):
+        nodes.update(fm.getElementNodes(e))
+    return nodes
+
+
 def _shared_interface_nodes(mesh_obj, shape):
-    """Gmsh SolidN_Nodes 그룹으로 솔리드 쌍이 공유하는 절점 수(합). 그룹이 없으면 None."""
+    """Gmsh SolidN 그룹으로 솔리드 쌍이 공유하는 절점 수(합). 그룹이 없으면 None."""
     fm = mesh_obj.FemMesh
     if fm.GroupCount == 0:
         return None
     sets = []
     names = {fm.getGroupName(g): g for g in fm.Groups}
     for i in range(1, len(shape.Solids) + 1):
-        g = names.get(f"Solid{i}_Nodes")
-        if g is None:
+        nodes = _group_nodes(fm, names, f"Solid{i}")
+        if nodes is None:
             return None
-        sets.append(set(fm.getGroupElements(g)))
+        sets.append(nodes)
     total = 0
     for i in range(len(sets)):
         for j in range(i + 1, len(sets)):
@@ -1015,7 +1032,7 @@ def _sub_solid(obj, sub):
 
 
 def _node_yields(an, mesh_obj):
-    """재질이 여럿일 때 절점별 항복강도(MPa). 재질 References의 솔리드 절점은 Gmsh 'SolidN_Nodes' 그룹(없으면 getNodesBySolid)으로.
+    """재질이 여럿일 때 절점별 항복강도(MPa). 재질 References의 솔리드 절점은 Gmsh 'SolidN' 그룹(없으면 getNodesBySolid)으로.
     두 부품 경계 절점은 낮은 쪽. 재질이 하나면 None."""
     mats = _materials(an)
     if len(mats) < 2:
@@ -1030,9 +1047,9 @@ def _node_yields(an, mesh_obj):
         nodes = set()
         for obj, subs in mo.References:
             for sub in (subs if isinstance(subs, (list, tuple)) else [subs]):
-                g = names.get(sub + "_Nodes")
-                if g is not None:
-                    nodes.update(fm.getGroupElements(g))
+                gn = _group_nodes(fm, names, sub)
+                if gn is not None:
+                    nodes.update(gn)
                 else:
                     so = _sub_solid(obj, sub)
                     if so is not None:

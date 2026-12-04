@@ -10,7 +10,7 @@
 
 FreeCAD 모델을 AI 코딩 툴(Claude Code·Cursor·VS Code·Codex·Gemini CLI 등 MCP 클라이언트)이 **진단·수정**하게 해 주는 MCP 서버입니다. "Sketch003이 왜 빨간지", "Pad가 왜 실패하는지"를 물으면 Claude가 툴로 직접 들여다보고 원인을 말해 줍니다. 수정은 `execute_code`로 하고, 결과는 `tracked_recompute`와 스크린샷으로 확인합니다.
 
-- 지원: FreeCAD **1.0.x / 1.1.x** (1.1.3에서 검증), Windows · macOS · Linux
+- 지원: FreeCAD **1.1.x / 26.3.x** (1.1.3·26.3.0에서 검증), Windows · macOS · Linux
 - 구성: FreeCAD 안에서 도는 **애드온**(`freecad/cadxray`) + AI 툴이 띄우는 **브릿지**(`bridge/`, 표준 MCP stdio)
 - 두 프로그램은 `127.0.0.1:9877`로만 통신합니다 (외부 접속 없음)
 
@@ -27,7 +27,7 @@ FreeCAD 모델을 AI 코딩 툴(Claude Code·Cursor·VS Code·Codex·Gemini CLI 
 
 | | 확인 명령 | 없을 때 |
 |---|---|---|
-| FreeCAD 1.0 이상 | (한 번은 실행해 두세요 — Mod 폴더가 그때 생깁니다) | freecad.org |
+| FreeCAD 1.1 또는 26.3 | (한 번은 실행해 두세요 — Mod 폴더가 그때 생깁니다) | freecad.org |
 | MCP를 지원하는 AI 툴 — 예: [Claude Code](https://claude.com/claude-code) | `claude --version` | 공식 안내대로 설치 후 로그인. Cursor·VS Code·Windsurf·Codex·Gemini CLI 등은 3장 |
 | [uv](https://docs.astral.sh/uv/) | `uv --version` | Windows(PowerShell): `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 \| iex"` · macOS/Linux: `curl -LsSf https://astral.sh/uv/install.sh \| sh` — 설치 후 터미널을 **다시 엽니다** |
 | git | `git --version` | Windows: git-scm.com · macOS: `xcode-select --install` |
@@ -60,7 +60,7 @@ claude mcp add --scope user cadxray -- uv --directory "<이 폴더의 절대경�
 
 | OS | 애드온이 들어가는 Mod 폴더 |
 |---|---|
-| Windows | `%APPDATA%\FreeCAD\v1-1\Mod\` (1.0은 `v1-0`) |
+| Windows | `%APPDATA%\FreeCAD\v26-3\Mod\` (1.1은 `v1-1`) |
 | macOS | `~/Library/Application Support/FreeCAD/v1-1/Mod/` |
 | Linux | `~/.local/share/FreeCAD/v1-1/Mod/` (Flatpak·snap은 `install --dest` 로 지정) |
 
@@ -291,7 +291,7 @@ bridge/                MCP 브릿지 (의존성: mcp)
 scripts/install_addon.py
 tests/fixtures/        테스트 모델 생성
 tests/in_freecad/      핸들러 테스트 (FreeCADCmd)
-docs/api-notes.md      FreeCAD 1.0.2·1.1.3 API 확인 노트 — 구현의 근거
+docs/api-notes.md      FreeCAD 1.1.3·26.3.0 API 확인 노트 — 구현의 근거
 docs/archive/          작업 시작 때 쓴 지시서 (기록용)
 CADXRAY_SPEC.md  개발 명세
 ```

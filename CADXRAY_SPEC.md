@@ -35,7 +35,7 @@ FreeCAD 모델 **진단**에 특화한 경량 MCP 서버. 기존 모델을 불�
 
 | 항목 | 확인할 내용 |
 |---|---|
-| FreeCAD 버전 | 1.0 / 1.1 중 어느 것인지. API 차이가 있음(11장) |
+| FreeCAD 버전 | **1.1.x / 26.3.x** 중 어느 것인지(2026-12-05부터 지원 대상은 이 둘. 1.0은 검증하지 않는다). API 차이가 있음(11장) |
 | OS·설치 방식 | macOS 앱 번들 / Windows / Linux(AppImage·Flatpak·snap·패키지) — Mod 디렉토리 경로가 달라짐 |
 | 브릿지 Python | 3.10 이상, `uv` 설치 여부 |
 | 기존 MCP | neka-nat freecad-mcp 애드온이 이미 설치되어 있고 포트 **9875**를 사용 중. 본 프로젝트는 **9877**을 써서 공존한다 |
@@ -771,6 +771,30 @@ FreeCAD 1.1은 CalculiX(ccx)·Gmsh를 동봉한다(bin/). FEM 워크벤치를 �
 3. CLAUDE.md 워크플로 1번과 읽을 때 주의, `.claude/skills/freecad-launch/SKILL.md`, README(2·3·4·6장)·사이트(문제 해결·툴 표 37개), api-notes 21장
 4. **완료 기준**: FreeCAD를 끈 상태에서 `ping`이 2초 안에 `freecad_unreachable` + `can_launch: true`(사유 없음, exe = 설치 경로) → `launch_freecad` → 60초 안에 `addon_ready: true`·`freecad_version` → 이어서 `ping` 성공. FreeCAD가 떠 있을 때 `launch_freecad`는 `already_running`. 브릿지 테스트 전부 통과
 
+### M18 — FreeCAD 26.3 호환 (M17 이후, 2026-12-05 추가)
+지원 대상을 **1.1.3과 26.3** 둘로 한다(한 벌의 코드, 한 릴리스). 1.0은 더 검증하지 않는다. 새 툴 없음.
+1. 26.3에서 `tests/in_freecad/test_handlers.py`를 돌려 깨진 것을 고친다. 고친 뒤 **두 버전 모두** 전부 통과해야 한다
+2. 브릿지: `cli.mod_candidates`가 버전별 설정 폴더(`v26-3`, `v1-1` …)를 이름을 박지 않고 찾는다. `ping` 설명의 버전 표기
+3. `docs/api-notes.md` 22장에 26.3에서 확인한 사실, CLAUDE.md 테스트 명령에 26.3, README·package.xml의 지원 버전
+4. **완료 기준**: 1.1.3과 26.3의 freecadcmd에서 핸들러 테스트 전부 통과(같은 개수), 브릿지 테스트 통과, 26.3 GUI에서 `ping`(`freecad_version` 26.3.x)·`get_document_graph`·`get_screenshot` 왕복
+
+### M19 — 여러 문서·링크 (M18 이후, 2026-12-05 추가, 구현 전)
+26.3은 문서마다 편집 상태·undo가 따로다. 새 툴 없음.
+1. 수정 툴이 대상 문서를 접수 시점에 고정하는지 점검(ActiveDocument·편집 중 문서에 기대는 곳 제거)
+2. `trace_links`·`get_document_graph`가 26.3의 Link 배열(Linear/Polar/Circular/Path/Point), Assembly Rigid Group·Snapshot, 읽기 전용 문서를 인식. 인스턴스 수는 툴이 직접 센다
+3. 완료 기준은 착수할 때 26.3 라이브 확인 뒤 정한다
+
+### M20 — `build_features` 26.3 옵션 (M19 이후, 2026-12-05 추가, 구현 전)
+새 툴 없음 — 기존 op에 옵션을 더하고 1.1에서는 "이 버전에서는 지원하지 않습니다" 오류 봉투를 돌려준다(다른 동작으로 바꿔 실행하지 않는다).
+1. `defeature`(면 제거, STEP BaseFeature 수정용)를 먼저, 이어서 Pad·Pocket·Hole·Groove의 시작 오프셋, 빼기 피처의 Common 연산, 원형·경로·점 패턴, Hole의 표시용 나사산
+2. 속성 이름은 26.3 라이브 introspection으로 확인해 api-notes에 적은 뒤 구현한다
+3. 완료 기준은 착수할 때 정한다
+
+### M21 — 질량·재계산 (M20 이후, 2026-12-05 추가, 구현 전)
+1. `get_mass_properties`의 재질 연동, 26.3 Mass Properties 명령과 교차 검증(Python API가 있을 때만)
+2. 속성 단위 재계산(실험 기능)을 켰을 때 `tracked_recompute`의 결과·시간 비교
+3. 완료 기준은 착수할 때 정한다
+
 ---
 
 ## 10. 검증 시나리오와 CLAUDE.md 워크플로
@@ -809,6 +833,7 @@ FreeCAD 1.1은 CalculiX(ccx)·Gmsh를 동봉한다(bin/). FEM 워크벤치를 �
 
 - **메인 스레드**: RPC 스레드에서 FreeCAD 객체를 만지면 크래시하거나 멈춘다. 모든 핸들러는 `main_thread.submit`을 거친다. 예외 없음.
 - **FreeCAD 1.0/1.1 API 차이** `[확인됨]`: 진단에 쓰는 API는 두 버전이 같다. 다른 것은 바인딩 정의 파일 형식(1.0 `*Py.xml` → 1.1 `*.pyi`), 1.1에서 `Sketch.movePoint` 삭제(`moveGeometry`로 대체), `getStatusString()`의 `"Freezed"` 추가, PySide 2/6 차이(`from PySide import QtCore`로 통일). `util.freecad_version()`으로 분기하고 새로 확인한 것은 `docs/api-notes.md`에 남긴다.
+- **FreeCAD 26.3** `[라이브 26.3.0]`: `Version()`은 `['26','3','0',…]`, 내장 Python 3.13, 설정 폴더 `v26-3`. FEM 메시의 `GroupsOfNodes` 속성과 `SolidN_Nodes` 그룹이 없다(요소 그룹 `SolidN`에서 절점을 모은다). 치수가 달린 TechDraw 뷰를 치수보다 먼저 지우면 NameError가 나고 뷰가 남는다. 자세한 것은 api-notes 22장.
 - **XML-RPC 타입 제한**: 32비트 초과 정수·bytes·None. 응답을 JSON 문자열로만 넘겨 회피한다. PNG는 base64.
 - **출력 폭발**: 사람이 만든 모델은 `Sketch017`, `Pad009`처럼 이름이 의미 없고 객체가 수백 개다. 요약·집계는 전체, 상세는 상한 — 이 원칙을 모든 툴에 적용한다.
 - **스크린샷은 GUI 전용**: FreeCADCmd에서는 에러 봉투를 돌려준다.

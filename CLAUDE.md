@@ -2,7 +2,7 @@
 
 ## 문서
 - 명세: `CADXRAY_SPEC.md` — 0장 작업 지침, 7장 툴 명세, 9장 마일스톤 순서, 부록 A 소스 지도
-- API 근거: `docs/api-notes.md` — FreeCAD 1.0.2·1.1.3에서 확인한 사실. `[확인됨]` 표시의 출처
+- API 근거: `docs/api-notes.md` — FreeCAD 1.1.3·26.3.0에서 확인한 사실(1.0.2 기록도 남아 있다). 지원 대상은 **1.1.x와 26.3.x**. `[확인됨]` 표시의 출처
 - 소스 발췌: `docs/freecad-src-ref/<태그>/src/...` — 노트에 없는 것을 찾을 때만 grep. 1.0은 `*Py.xml`, 1.1은 `*.pyi`. **저장소에는 없다**(LGPL 발췌라 gitignore). 로컬에 없으면 `CADXRAY_SPEC.md` 부록 A.2대로 받는다
 
 ## 규칙
@@ -13,7 +13,7 @@
 - 사용자는 비개발자다. 실행 명령은 복사해서 그대로 쓸 수 있게, 설명은 짧게, 한국어로
 
 ## 코드
-- 애드온: FreeCAD 내장 Python(버전에 따라 3.10~3.12)에서 돈다. 외부 패키지 없이 stdlib + PySide만
+- 애드온: FreeCAD 내장 Python(1.1은 3.11, 26.3은 3.13)에서 돈다. 외부 패키지 없이 stdlib + PySide만
 - 브릿지: Python ≥3.10, 의존성 `mcp`만. `uv run cadxray`로 실행. 설정은 CLI 인자·환경변수만(설정 파일 없음)
 - 핸들러는 순수 함수: 입력은 키워드 인자, 출력은 JSON 직렬화 가능한 dict(봉투 형식). 예외는 잡아서 봉투로
 - FreeCAD 객체 접근은 항상 `main_thread.submit`을 통해서. 예외 없음
@@ -24,12 +24,13 @@
 
 ## 테스트
 - `"C:\Program Files\FreeCAD 1.1\bin\freecadcmd.exe" tests\in_freecad\test_handlers.py` — 서버 없이 핸들러를 직접 돌린다. GUI가 없어 스크린샷은 SKIP
+- `"C:\Program Files\FreeCAD 26.3\bin\freecadcmd.exe" tests\in_freecad\test_handlers.py` — 같은 테스트를 26.3에서. 핸들러를 고쳤으면 **두 버전 모두** 돌린다. 둘을 동시에 돌리지 않는다(FEM 임시 폴더를 같이 써서 서로 깨진다)
 - `cd bridge && uv run python -m unittest discover -s ../tests/bridge -v` — 브릿지(자동 실행 가드·launch·연결 실패 봉투) 테스트. FreeCAD 불필요
 - 핸들러를 고쳤으면 `reload_handlers` 툴로 다시 읽는다. `init_gui.py`·`rpc_server.py`·`handlers/__init__.py`·`main_thread.py`를 고쳤을 때만 FreeCAD 재시작
 - 브릿지(`bridge/`)를 고쳤으면 Claude Code에서 `/mcp` → Reconnect
 
 ## 진단 워크플로 (이 MCP를 쓰는 Claude용)
-1. `ping` → 연결·버전 확인. `freecad_version`이 1.0인지 1.1인지 기억한다. 연결 실패(`error_code: freecad_unreachable`)면 `launch` 블록을 본다: `can_launch`가 true면 `reasons[].message`와 함께 **FreeCAD를 띄울지 사용자에게 묻고**, 허락하면 `launch_freecad`(설치가 여럿이면 `exe`로 고른 것) → 다시 `ping`. `grade`가 deny거나 `error_code`가 `freecad_busy`(포트 열림·무응답)면 띄우지 않고 사유만 전한다. **허락 없이 `launch_freecad`를 부르지 않는다**(절차는 `.claude/skills/freecad-launch`)
+1. `ping` → 연결·버전 확인. `freecad_version`이 1.1.x인지 26.3.x인지 기억한다. 연결 실패(`error_code: freecad_unreachable`)면 `launch` 블록을 본다: `can_launch`가 true면 `reasons[].message`와 함께 **FreeCAD를 띄울지 사용자에게 묻고**, 허락하면 `launch_freecad`(설치가 여럿이면 `exe`로 고른 것) → 다시 `ping`. `grade`가 deny거나 `error_code`가 `freecad_busy`(포트 열림·무응답)면 띄우지 않고 사유만 전한다. **허락 없이 `launch_freecad`를 부르지 않는다**(절차는 `.claude/skills/freecad-launch`)
 2. `list_documents` → 대상 문서 확정. 여러 개면 사용자에게 묻는다
 3. `get_document_graph` (기본 `max_objects`) → `invalid_objects`와 `summary`부터 본다. `warnings`에 "dof/fully_constrained 값이 서로 맞지 않습니다"가 있으면 그 스케치는 4번으로
 4. 문제 객체가 스케치면 `get_sketch_diagnostics`, 형상이면 `analyze_shape`, 그 외는 `inspect_object`
@@ -108,6 +109,7 @@
 - `launch_freecad`의 `launched: false, reason: already_running`은 정상(이미 떠 있음). `launch_timeout`은 프로세스를 남긴다 — 사용자가 FreeCAD 창의 대화상자·Auto Start를 확인한 뒤 `ping`만 다시 부른다(다시 띄우지 않는다). `CADXRAY_LAUNCH=on`이면 툴 응답에 `auto_launched`가 붙어 올 수 있다(그 호출 직전에 서버가 FreeCAD를 띄웠다는 뜻 — 사용자에게 알린다)
 
 ### 수정 코드 작성 시 주의
-- FreeCAD 1.1에는 `Sketch.movePoint`가 없다 → `moveGeometry` / `moveGeometries`. `ping`의 버전을 보고 결정한다
+- FreeCAD 1.1·26.3에는 `Sketch.movePoint`가 없다 → `moveGeometry` / `moveGeometries`
+- 26.3 전용 기능(Defeaturing, Pad 시작 오프셋, 새 패턴 등)을 `execute_code`로 쓸 때는 `ping`의 버전을 먼저 보고, 속성 이름은 추측하지 말고 `dir()`로 확인한다
 - `execute_code`는 메인 스레드에서 돌아 중단할 수 없다. 긴 작업은 짧게 나눈다
 - 수정 전에 사용자에게 무엇을 바꿀지 말한다. 문서 저장(`doc.save()`)은 사용자가 시키기 전엔 하지 않는다

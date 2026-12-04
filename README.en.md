@@ -12,7 +12,7 @@
 
 An MCP server that lets an AI coding tool (Claude Code, Cursor, VS Code Copilot, Codex, Gemini CLI — any MCP client) **diagnose and edit** FreeCAD models. Ask "why is Sketch003 red?" or "why does Pad001 fail?" and the assistant inspects the live document with dedicated tools, explains the cause, fixes it with `execute_code`, and verifies with `tracked_recompute` and a screenshot.
 
-- FreeCAD **1.0.x / 1.1.x** (verified on 1.1.3), Windows · macOS · Linux
+- FreeCAD **1.1.x / 26.3.x** (verified on 1.1.3 and 26.3.0), Windows · macOS · Linux
 - Two parts: a FreeCAD **addon** (`freecad/cadxray`, stdlib + PySide only) and an MCP **bridge** (`bridge/`, depends on `mcp` only)
 - They talk over `127.0.0.1:9877` only — nothing leaves your machine
 
@@ -20,7 +20,7 @@ An MCP server that lets an AI coding tool (Claude Code, Cursor, VS Code Copilot,
 
 Type these in a **terminal** (Windows: PowerShell or Command Prompt; macOS: Terminal) — not in the Claude Code chat.
 
-Prerequisites, each installed once: FreeCAD ≥ 1.0 (launch it once so the Mod folder exists), an MCP-capable AI tool — the commands below use [Claude Code](https://claude.com/claude-code) (`claude --version`), other clients are listed under *Which AI tool?* —, [uv](https://docs.astral.sh/uv/) (`uv --version`; Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`, macOS/Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`, then reopen the terminal), git.
+Prerequisites, each installed once: FreeCAD 1.1 or 26.3 (launch it once so the Mod folder exists), an MCP-capable AI tool — the commands below use [Claude Code](https://claude.com/claude-code) (`claude --version`), other clients are listed under *Which AI tool?* —, [uv](https://docs.astral.sh/uv/) (`uv --version`; Windows: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`, macOS/Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`, then reopen the terminal), git.
 
 ```bash
 uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray install
@@ -143,7 +143,7 @@ Every response is an envelope `{"ok", "data", "warnings", "truncated", "elapsed_
 - `through` for holes is a heuristic (material just outside both ends). A hole opening into a pocket can read as through.
 - Threads are not modelled in vendor STEP files; `thread_hint` is inferred from diameter only.
 - STL/OBJ meshes have no faces or solids, so hole/interference tools do not read them. Rebuild them with the M9 tools instead: `import_mesh` → `analyze_mesh` → `section_profile` (mesh sections fitted to lines/arcs/circles) → `build_features` (`profile.section` with the mesh name, threads via the `helix` op) → `compare_shapes` (mesh vs Body, ray deviation). A 5,758-facet spool-guide STL was rebuilt this way with every mesh vertex within 0.03 mm, external thread M44.5×2 included. Never call `compare_shapes` on a `makeShapeFromMesh` solid (10+ minute boolean) — pass the mesh itself.
-- Verified on FreeCAD 1.1.3 / Windows only so far. 1.0.x is supported by code paths checked against the 1.0.2 sources but not yet run live.
+- Verified on FreeCAD 1.1.3 and 26.3.0 / Windows only so far. 1.0.x is no longer tested.
 
 ## Notes for contributors
 
