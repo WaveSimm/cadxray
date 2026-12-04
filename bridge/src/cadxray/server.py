@@ -420,7 +420,8 @@ helix(나사·나선 홈, 축 Z): {"op":"helix","profile":{"polygon":[[r,z],...]
        pad/pocket/hole "start_offset": 5 (스케치 평면에서 떨어져 시작 — 마스터 스케치 하나로 여러 피처), groove/revolution "start_angle": 45
        pocket/groove/hole/helix "operation": "common" (깎지 않고 겹친 부분만 남긴다), pattern "suppressed": [1] (그 번째 인스턴스 끔, 0 = 원본)
     params={"h": 16}는 Spreadsheet 'Params' 별칭으로 기록되어 수식에서 Params.h로 쓴다.
-    떨어진 Pad는 한 Body에 못 넣는다 → 겹치게 순서대로. 실패하면 stopped_at과 status에 원인.
+    떨어진 솔리드: Body의 AllowCompound가 켜져 있으면(이 툴이 만든 Body는 켜짐) 한 Body에 여러 덩어리를 둘 수 있다. FreeCAD 화면에서 만든 Body는 꺼져 있을 수 있고,
+    그때는 status가 "Result has multiple solids: enable 'Allow Compound'"다 → 겹치게 순서대로 쌓거나 사용자에게 그 설정을 켤지 묻는다. 실패하면 stopped_at과 status에 원인.
     """
     return client.call(
         "build_features",
