@@ -39,12 +39,12 @@
 7. 전체 트리 덤프(`max_objects` 크게)는 사용자가 명시적으로 원할 때만
 
 ### STEP(벤더 부품) 분석 워크플로
-`import_step` → `get_document_graph`(부품 계층; 객체 Name은 `Part__Feature…`, 원래 이름은 Label) → `analyze_shape(bop_check=True)`로 유효성 → 목적에 따라 `find_holes`(마운팅 홀 직경·피치) / `check_interference`(부품 쌍 겹침) / `get_mass_properties`(밀도를 주면 질량) → 수정이 필요하면 `PartDesign::Body`를 만들고 `BaseFeature`에 넣은 뒤 `execute_code`로 Pocket·Hole을 쌓는다. STL/OBJ(메시)는 면·솔리드가 없어 이 툴들로 분석할 수 없다 — 사용자에게 STEP을 요청한다.
+`import_step` → `get_document_graph`(부품 계층; 객체 Name은 `Part__Feature…`, 원래 이름은 Label) → `analyze_shape(bop_check=True)`로 유효성 → 목적에 따라 `find_holes`(마운팅 홀 직경·피치) / `check_interference`(부품 쌍 겹침) / `get_mass_properties`(밀도를 주면 질량) → 수정이 필요하면 `PartDesign::Body`를 만들고 `BaseFeature`에 넣은 뒤 `build_features`로 Pocket·`hole`(나사 규격)을 쌓는다. **26.3이면** 필요 없는 구멍·챔퍼·필렛은 `{"op": "defeature", "faces": {...}}`로 지운다(면은 `find_holes`의 반지름·중심이나 `classify_faces`로 고른다). 1.1에서는 defeature가 없으니 그 자리를 Pad로 메운다. STL/OBJ(메시)는 면·솔리드가 없어 이 툴들로 분석할 수 없다 — 사용자에게 STEP을 요청한다.
 
 ### STEP → 파라메트릭 재구성 워크플로 (M7)
 1. `classify_faces` → `rebuild.verdict`(prismatic / mixed / free_form), `main_axis`, `levels`(띠 경계 높이), `radii`. BSpline 면이 사실 원통·원뿔인지 여기서 갈린다. free_form 면적이 크면 BaseFeature 하이브리드(원본 위에 피처)로 간다
 2. `section_profile(position=None)` → `vertex_positions`로 띠·홈·립의 z 경계를 읽는다. 기준점(X0, Y0, Z0)은 정점에서 읽고 나머지는 설계값으로 정리한다
-3. 띠마다 `build_features`의 `profile.section`(좌표를 토큰에 싣지 않는다)으로 Pad. 아래 띠 → 가운데 → 위 띠 순으로 **겹치게**(떨어진 Pad는 한 Body에 못 넣는다). 회전 홈·립은 `groove` + `polygon`/`polygons`(축 한쪽에만), 360° 절삭이 깎아 버린 귀는 `section`의 `exclude`(원 밖)·`clip`(범위 안)으로 다시 Pad. 구멍은 `find_holes` 값으로 `pocket` + `circles`(지름은 `expr`로 Params에), 챔퍼는 `chamfer` + 모서리 필터
+3. 띠마다 `build_features`의 `profile.section`(좌표를 토큰에 싣지 않는다)으로 Pad. 아래 띠 → 가운데 → 위 띠 순으로 **겹치게**(떨어진 Pad는 한 Body에 못 넣는다). 회전 홈·립은 `groove` + `polygon`/`polygons`(축 한쪽에만), 360° 절삭이 깎아 버린 귀는 `section`의 `exclude`(원 밖)·`clip`(범위 안)으로 다시 Pad. 구멍은 `find_holes` 값으로 `pocket` + `circles`(지름은 `expr`로 Params에), 나사 구멍은 `hole` + `thread`, 같은 구멍이 줄지어 있으면 `pattern`(linear/polar), 챔퍼는 `chamfer` + 모서리 필터. 26.3에서는 `start_offset`으로 스케치 하나에서 높이만 달리해 여러 Pad를 만들 수 있다
 4. 반지름·중심은 `classify_faces`가 준 **측정값 그대로** 쓴다(반올림하면 겹친 면이 9e-6 어긋나 fuse가 부피를 잃는다)
 5. `compare_shapes(a=원본, b=Body, doc_b=새 문서)` → `verdict`와 `missing_in_b`/`extra_in_b` 조각의 bbox로 틀린 곳만 고친다. 조각이 없는데 부피가 다르면 `created[].volume_after`를 단계별로 비교한다
 6. `build_features`가 `stopped_at`을 돌려주면 그 피처의 `status`가 원인이다. 실패한 객체는 문서에 남는다(Body.Tip이 그것을 가리키므로 지우면 Tip을 되돌린다)
@@ -107,6 +107,7 @@
 - `run_analysis`가 "nonpositive jacobian"으로 실패하면 메시가 찌그러진 것 — `setup_analysis(mesh_size=더 작게)` 또는 `order="1st"`. 결과 절점 좌표는 변형 전 좌표다
 - 고정·하중 면에 곡면이 있으면 `setup_analysis`가 2차 요소 중간 절점을 곡면에 둔다(`mesh.second_order_linear: false`, 경고로 알림). 그렇지 않으면 그 면에 하중이 실리지 않는다. `run_analysis`의 `inp_check`에서 `uncovered`(재질 없는 요소)와 `cload_lines`/`dload_lines`(하중 줄)를 본다 — 0이면 툴이 error로 막는다
 - `suggest_reinforcement`의 `hotspot`은 고정면에서 요소 크기 2배 안의 급증(바깥 최대의 2배 초과)을 특이점으로 제외한 것이다. 재질이 여럿이면 절점마다 그 부품의 항복강도를 쓴다. 제외·선택 사유는 `hotspot_selection`, 전체 최대는 `hotspot.global_max`. `safety_factor`는 이 핫스팟 기준이라 `run_analysis`의 값(가장 약한 재질 × 전체 최대)과 다를 수 있다
+- `build_features`의 26.3 전용 옵션(`defeature`, `start_offset`, `start_angle`, `operation: common`, `suppressed`, `thread.cosmetic`)은 1.1에서 "26.3 이상에서만" 오류로 끝나고 아무것도 만들지 않는다 — `ping`의 버전을 보고 처음부터 맞는 방법을 고른다. `hole`의 표시용 나사산은 형상이 아니라 표시다(질량·간섭·STL에는 드릴 구멍만 있다)
 - `compare_shapes`에서 `boolean_failed`가 true면 `missing/extra`는 무시하고 `volume_diff`·`area_diff`로만 판단한다
 - `launch_freecad`의 `launched: false, reason: already_running`은 정상(이미 떠 있음). `launch_timeout`은 프로세스를 남긴다 — 사용자가 FreeCAD 창의 대화상자·Auto Start를 확인한 뒤 `ping`만 다시 부른다(다시 띄우지 않는다). `CADXRAY_LAUNCH=on`이면 툴 응답에 `auto_launched`가 붙어 올 수 있다(그 호출 직전에 서버가 FreeCAD를 띄웠다는 뜻 — 사용자에게 알린다)
 

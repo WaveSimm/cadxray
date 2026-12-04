@@ -1369,6 +1369,119 @@ def _select_edges(shape, spec):
     return out
 
 
+# --- M20: FreeCAD 26.3에서 생긴 옵션 --------------------------------------------------
+# 속성 이름은 26.3.0 라이브 introspection으로 확인했다 [api-notes 22장]. 1.1에는 없으므로 피처를 만들기 전에 막는다
+# (비슷한 다른 동작으로 바꿔 실행하지 않는다).
+
+def _has_263():
+    return util.freecad_version() >= (26, 3)
+
+
+def _need_263(what):
+    if not _has_263():
+        raise _BuildError(f"{what}은(는) FreeCAD 26.3 이상에서만 됩니다(지금은 {util.version_string()}).")
+
+
+def _precheck_263(op, spec):
+    """26.3 전용 옵션을 피처를 만들기 전에 거른다."""
+    if op == "defeature":
+        _need_263("defeature")
+    if spec.get("start_offset") is not None:
+        _need_263("start_offset(시작 오프셋)")
+    if spec.get("start_angle") is not None:
+        _need_263("start_angle(시작 각도)")
+    if str(spec.get("operation") or "").lower() == "common":
+        _need_263("operation: common(공통 부분만 남기기)")
+    if op == "pattern" and spec.get("suppressed"):
+        _need_263("pattern의 suppressed(인스턴스 끄기)")
+    if op == "hole" and isinstance(spec.get("thread"), dict) and spec["thread"].get("cosmetic") is not None:
+        _need_263("thread.cosmetic(표시용 나사산)")
+
+
+def _apply_operation(f, spec, entry):
+    """빼기 피처의 연산: subtraction(기본) / common(겹친 부분만 남긴다)."""
+    want = str(spec.get("operation") or "").lower()
+    if not want or want in ("subtraction", "cut"):
+        return
+    if want != "common":
+        raise _BuildError(f"operation은 subtraction / common 중 하나여야 합니다: {spec.get('operation')!r}")
+    if "Common" not in (f.getEnumerationsOfProperty("Operation") or []):
+        raise _BuildError(f"{f.TypeId}에는 common 연산이 없습니다.")
+    f.Operation = "Common"
+    entry["operation"] = "common"
+
+
+def _origin_axis(body, letter):
+    role = {"X": "X_Axis", "Y": "Y_Axis", "Z": "Z_Axis"}.get(str(letter or "").upper())
+    if role is None:
+        raise _BuildError(f"axis/direction은 X / Y / Z 중 하나여야 합니다: {letter!r}")
+    return _origin_plane(body, role)
+
+
+def _select_faces(shape, spec):
+    """defeature 면 선택: ["Face3", ...] 또는 필터 dict(surface·radius·center·area·bbox)."""
+    if isinstance(spec, (list, tuple)):
+        names = [str(x) for x in spec]
+        n = len(shape.Faces)
+        bad = [x for x in names if not (x.startswith("Face") and x[4:].isdigit() and 1 <= int(x[4:]) <= n)]
+        if bad:
+            raise _BuildError(f"없는 면: {', '.join(bad)} (면은 Face1~Face{n})")
+        return names
+    if not isinstance(spec, dict):
+        raise _BuildError("faces는 ['Face3', ...] 또는 필터 dict여야 합니다.")
+    surface = spec.get("surface")
+    surfaces = [surface] if isinstance(surface, str) else list(surface or [])
+    radius = spec.get("radius")
+    rtol = float(spec.get("radius_tol", 0.01))
+    center = spec.get("center")
+    ctol = float(spec.get("center_tol", 0.01))
+    area = spec.get("area")
+    atol = float(spec.get("area_tol", 0.01))
+    bbox = spec.get("bbox")
+    out = []
+    for i, f in enumerate(shape.Faces, 1):
+        srf = f.Surface
+        if surfaces and type(srf).__name__ not in surfaces:
+            continue
+        if radius is not None or spec.get("radius_min") is not None or spec.get("radius_max") is not None:
+            r = getattr(srf, "Radius", None)
+            if r is None:
+                continue
+            if radius is not None and abs(float(r) - float(radius)) > rtol:
+                continue
+            if spec.get("radius_min") is not None and float(r) < float(spec["radius_min"]):
+                continue
+            if spec.get("radius_max") is not None and float(r) > float(spec["radius_max"]):
+                continue
+        if center is not None:
+            cm = f.CenterOfMass
+            if any(want is not None and abs(float(want) - have) > ctol for want, have in zip(center, (cm.x, cm.y, cm.z))):
+                continue
+        if area is not None and abs(f.Area - float(area)) > atol:
+            continue
+        if bbox:
+            bb = f.BoundBox
+            lo, hi = bbox.get("min", [None] * 3), bbox.get("max", [None] * 3)
+            vals = ((bb.XMin, bb.XMax), (bb.YMin, bb.YMax), (bb.ZMin, bb.ZMax))
+            if any((lo[k] is not None and vals[k][0] < float(lo[k]) - ctol) or (hi[k] is not None and vals[k][1] > float(hi[k]) + ctol) for k in range(3)):
+                continue
+        out.append(f"Face{i}")
+    return out
+
+
+def _thread_size(f, size):
+    """'M6' → 'M6x1.0'(그 규격의 첫 피치). 정확한 이름('M6x1.0')이면 그대로."""
+    sizes = list(f.getEnumerationsOfProperty("ThreadSize") or [])
+    size = str(size or "")
+    if size in sizes:
+        return size
+    for x in sizes:
+        if x.split("x")[0] == size:
+            return x
+    near = [x for x in sizes if x.startswith(size[:2])][:8]
+    raise _BuildError(f"나사 규격 '{size}'가 {f.ThreadType}에 없습니다. 예: {', '.join(near or sizes[:8])}")
+
+
 def _write_params(d, params):
     """Spreadsheet 'Params'에 별칭으로 기록. [라이브 1.1.3: getCellFromAlias / getUsedCells]"""
     sheet = d.getObject("Params")
@@ -1413,7 +1526,7 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
     if err:
         return util.error(err)
     if not isinstance(features, list) or not features:
-        return util.error("features는 피처 dict의 목록이어야 합니다 (op: pad/pocket/groove/revolution/fillet/chamfer).")
+        return util.error("features는 피처 dict의 목록이어야 합니다 (op: pad/pocket/hole/groove/revolution/helix/fillet/chamfer/pattern/defeature).")
     warnings = []
     body_obj = None
     if body:
@@ -1441,9 +1554,17 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
         entry = {"op": op, "name": name}
         new_objs = []
         try:
-            if op in ("pad", "pocket", "groove", "revolution"):
+            _precheck_263(op, spec)
+            if op in ("pad", "pocket", "groove", "revolution", "hole"):
+                if op == "hole" and "circles" not in (spec.get("profile") or {}):
+                    raise _BuildError("hole의 profile은 circles(구멍 중심들)여야 합니다.")
                 plane = _norm_plane(spec.get("plane"))
-                wires = _profile_wires(d, plane, spec.get("profile"), warnings)
+                prof_spec = spec.get("profile")
+                if op == "hole":
+                    # 구멍 크기는 Hole 피처의 Diameter/나사 규격이 정한다. 스케치 원은 중심만 쓰므로 지름이 없으면 1로 그린다
+                    prof_spec = {"circles": [dict(c) if (c.get("radius") is not None or c.get("diameter") is not None) else dict(c, radius=0.5)
+                                             for c in prof_spec["circles"]]}
+                wires = _profile_wires(d, plane, prof_spec, warnings)
                 sk = _make_sketch(d, body_obj, "Sketch" + name, plane, spec.get("position"))
                 new_objs.append(sk)
                 if op in ("groove", "revolution"):
@@ -1497,6 +1618,49 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
                     if spec.get("taper") is not None:
                         # 구배(draft) 각도. 양수가 바깥으로 벌어지는지 안으로 좁아지는지는 결과 부피로 확인한다
                         _num_or_expr(f, "TaperAngle", spec["taper"])
+                    if spec.get("start_offset") is not None:
+                        # 스케치 평면에서 떨어진 곳에서 시작한다(피처 방향 기준 — reversed면 오프셋도 반대쪽) [라이브 26.3.0]
+                        f.StartType = "Offset"
+                        _num_or_expr(f, "StartOffset", spec["start_offset"])
+                        entry["start_offset"] = spec["start_offset"]
+                    if op == "pocket":
+                        _apply_operation(f, spec, entry)
+                elif op == "hole":
+                    f = _add_feature(d, body_obj, "PartDesign::Hole", name, sk)
+                    new_objs.append(f)
+                    thread = spec.get("thread")
+                    if thread:
+                        if not isinstance(thread, dict):
+                            thread = {"size": str(thread)}
+                        f.Threaded = True
+                        f.ThreadType = str(thread.get("type") or "ISOMetricProfile")
+                        f.ThreadSize = _thread_size(f, thread.get("size"))
+                        model = bool(thread.get("model", False))
+                        f.ModelThread = model
+                        if hasattr(f, "CosmeticThread"):
+                            f.CosmeticThread = bool(thread.get("cosmetic", True)) and not model
+                        if thread.get("left_handed"):
+                            f.ThreadDirection = "Left"
+                        entry["thread"] = {"type": str(f.ThreadType), "size": str(f.ThreadSize), "model": model,
+                                           "cosmetic": bool(getattr(f, "CosmeticThread", False))}
+                    elif spec.get("diameter") is not None:
+                        _num_or_expr(f, "Diameter", spec["diameter"])
+                    else:
+                        raise _BuildError("hole에는 diameter 또는 thread {'size': 'M6'}가 필요합니다.")
+                    if spec.get("depth") is not None:
+                        f.DepthType = "Dimension"
+                        _num_or_expr(f, "Depth", spec["depth"])
+                    elif spec.get("through"):
+                        f.DepthType = "ThroughAll"
+                    else:
+                        raise _BuildError("hole에는 depth 또는 through: true가 필요합니다.")
+                    if spec.get("reversed"):
+                        f.Reversed = True
+                    if spec.get("start_offset") is not None:
+                        f.StartType = "Offset"
+                        _num_or_expr(f, "StartOffset", spec["start_offset"])
+                        entry["start_offset"] = spec["start_offset"]
+                    _apply_operation(f, spec, entry)
                 else:
                     type_id = "PartDesign::Groove" if op == "groove" else "PartDesign::Revolution"
                     f = _add_feature(d, body_obj, type_id, name, sk)
@@ -1505,10 +1669,76 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
                     f.ReferenceAxis = (sk, ["Axis0"])
                     if spec.get("reversed"):
                         f.Reversed = True
+                    if spec.get("start_angle") is not None:
+                        f.StartType = "Offset"
+                        _num_or_expr(f, "StartOffset", spec["start_angle"])
+                        entry["start_angle"] = spec["start_angle"]
+                    if op == "groove":
+                        _apply_operation(f, spec, entry)
             elif op == "helix":
                 f, sk = _helix_feature(d, body_obj, name, spec, warnings)
                 new_objs.extend([sk, f])
                 entry.update(_sketch_report(sk))
+                if bool(spec.get("subtractive", True)):
+                    _apply_operation(f, spec, entry)
+            elif op == "defeature":
+                tip = body_obj.Tip
+                if tip is None or tip.Shape.isNull():
+                    raise _BuildError("defeature 앞에 형상이 있어야 합니다(STEP이면 Body의 BaseFeature로 넣는다).")
+                faces = _select_faces(tip.Shape, spec.get("faces"))
+                if not faces:
+                    raise _BuildError("faces 필터에 맞는 면이 없습니다. classify_faces / find_holes로 면을 확인하세요.")
+                f = d.addObject("PartDesign::Defeaturing", name)
+                new_objs.append(f)
+                body_obj.addObject(f)
+                f.Base = (tip, faces)
+                entry["faces"] = faces
+            elif op == "pattern":
+                kind = str(spec.get("kind") or "").lower()
+                if kind not in ("linear", "polar"):
+                    raise _BuildError("pattern의 kind는 linear / polar만 지원합니다. 26.3의 circular·path·point 패턴은 execute_code로 만드세요.")
+                names = spec.get("features") or ([body_obj.Tip.Name] if body_obj.Tip is not None else [])
+                if isinstance(names, str):
+                    names = [names]
+                originals = []
+                for n in names:
+                    o, _ = util.find_object(d, n)
+                    if o is None or o not in body_obj.Group:
+                        raise _BuildError(f"pattern 대상 '{n}'이 Body '{body_obj.Name}'에 없습니다.")
+                    originals.append(o)
+                if not originals:
+                    raise _BuildError("pattern에는 features(반복할 피처 이름)가 필요합니다.")
+                count = int(spec.get("occurrences", 0))
+                if count < 2:
+                    raise _BuildError("pattern의 occurrences는 2 이상이어야 합니다(원본 포함).")
+                line = _origin_axis(body_obj, spec.get("axis") or spec.get("direction"))
+                f = d.addObject("PartDesign::LinearPattern" if kind == "linear" else "PartDesign::PolarPattern", name)
+                new_objs.append(f)
+                body_obj.addObject(f)
+                f.Originals = originals
+                if kind == "linear":
+                    f.Direction = (line, [""])
+                    if spec.get("spacing") is not None:
+                        f.Mode = "Spacing"
+                        _num_or_expr(f, "Offset", spec["spacing"])
+                    elif spec.get("length") is not None:
+                        f.Mode = "Extent"
+                        _num_or_expr(f, "Length", spec["length"])
+                    else:
+                        raise _BuildError("linear pattern에는 length(첫 번째~마지막 거리) 또는 spacing(간격)이 필요합니다.")
+                else:
+                    f.Axis = (line, [""])
+                    _num_or_expr(f, "Angle", spec.get("angle", 360.0))
+                f.Occurrences = count
+                if spec.get("reversed"):
+                    f.Reversed = True
+                if spec.get("suppressed"):
+                    f.SuppressedIndices = [int(i) for i in spec["suppressed"]]
+                    entry["suppressed"] = [int(i) for i in spec["suppressed"]]
+                body_obj.Tip = f        # 변환 피처는 addObject만으로 Tip이 안 옮겨 간다 [라이브 1.1.3·26.3.0]
+                entry["kind"] = kind
+                entry["originals"] = [o.Name for o in originals]
+                entry["occurrences"] = count
             elif op in ("fillet", "chamfer"):
                 tip = body_obj.Tip
                 if tip is None or tip.Shape.isNull():
@@ -1524,7 +1754,7 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
                 _num_or_expr(f, "Radius" if op == "fillet" else "Size", spec.get("size", 1.0))
                 entry["edges"] = edges
             else:
-                raise _BuildError(f"알 수 없는 op {op!r}. pad/pocket/groove/revolution/helix/fillet/chamfer 중 하나.")
+                raise _BuildError(f"알 수 없는 op {op!r}. pad/pocket/hole/groove/revolution/helix/fillet/chamfer/pattern/defeature 중 하나.")
 
             d.recompute()
             bad = [(o.Name, util.status_string(o)) for o in new_objs if "Invalid" in o.State]

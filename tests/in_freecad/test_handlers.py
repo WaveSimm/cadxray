@@ -909,6 +909,88 @@ def test_m19_multidoc_links():
     ad.recompute()
 
 
+def test_m20_build_options():
+    section("M20: build_features — hole·pattern(양쪽) / defeature·시작 오프셋·common(26.3)")
+    new = util.freecad_version() >= (26, 3)
+    for n in ("T20_a", "T20_b"):
+        if n in FreeCAD.listDocuments():
+            FreeCAD.closeDocument(n)
+    FreeCAD.newDocument("T20_a")
+    plate = math.pi * 4 * 10          # 지름 4 구멍 하나(두께 10)
+
+    # --- 양쪽 버전: hole(나사 규격)·pattern
+    r = measure("build_features", "T20 판+구멍+패턴", rebuild.build_features(body="B", doc="T20_a", features=[
+        {"op": "pad", "name": "Base", "plane": "XY", "position": 0, "profile": {"rect": {"center": [0, 0], "width": 80, "height": 80}}, "length": 10},
+        {"op": "pocket", "name": "H", "plane": "XY", "position": 10, "profile": {"circles": [{"center": [20, 0], "diameter": 4}]}, "through": True},
+        {"op": "pattern", "name": "Pol", "kind": "polar", "axis": "Z", "occurrences": 4},
+    ]))
+    check("pad + pocket + polar pattern ok", r["ok"] and r["data"]["stopped_at"] is None, str(r.get("error") or r["data"]["created"]))
+    v = r["data"]["volume"]
+    check("polar 4개 → 구멍 4개", abs((64000 - v) / plate - 4) < 1e-3, str((64000 - v) / plate))
+    r = rebuild.build_features(body="B", doc="T20_a", features=[
+        {"op": "pocket", "name": "H2", "plane": "XY", "position": 10, "profile": {"circles": [{"center": [-30, -30], "diameter": 4}]}, "through": True},
+        {"op": "pattern", "name": "Lin", "kind": "linear", "direction": "Y", "occurrences": 3, "spacing": 10},
+    ])
+    v2 = r["data"]["volume"]
+    check("linear spacing 10 × 3 → 구멍 3개 더", r["ok"] and r["data"]["stopped_at"] is None and abs((v - v2) / plate - 3) < 1e-3, str(((v - v2) / plate, r["data"]["created"])))
+    bb = FreeCAD.getDocument("T20_a").getObject("Lin").Shape
+    ys = sorted({round(f.CenterOfMass.y, 3) for f in bb.Faces if type(f.Surface).__name__ == "Cylinder" and abs(f.CenterOfMass.x + 30) < 1e-6})
+    check("linear 구멍 y = −30, −20, −10", ys == [-30.0, -20.0, -10.0], str(ys))
+    r = rebuild.build_features(body="B", doc="T20_a", features=[
+        {"op": "hole", "name": "Tap", "plane": "XY", "position": 10, "profile": {"circles": [{"center": [30, 30]}]}, "thread": {"size": "M6"}, "through": True},
+    ])
+    v3 = r["data"]["volume"]
+    e = r["data"]["created"][0]
+    check("hole M6 → 'M6x1.0', 드릴 지름 5 관통", r["ok"] and e["status"] == "Valid" and e["thread"]["size"] == "M6x1.0" and abs((v2 - v3) - math.pi * 2.5 ** 2 * 10) < 1e-2, str((e, v2 - v3)))
+    check("표시용 나사산: 26.3은 켜짐, 1.1은 없음", e["thread"]["cosmetic"] is new, str(e["thread"]))
+    r = rebuild.build_features(body="B", doc="T20_a", features=[
+        {"op": "hole", "name": "Bad", "plane": "XY", "position": 10, "profile": {"circles": [{"center": [0, 30]}]}, "thread": {"size": "M999"}, "through": True}])
+    check("없는 나사 규격 → 입력 오류 + 후보, 조각 안 남김", r["data"]["stopped_at"] == "Bad" and "M999" in r["data"]["created"][0]["status"] and FreeCAD.getDocument("T20_a").getObject("Bad") is None, str(r["data"]["created"]))
+    r = rebuild.build_features(body="B", doc="T20_a", features=[{"op": "pattern", "name": "PX", "kind": "circular", "axis": "Z", "occurrences": 3}])
+    check("circular pattern → 지원 안 함 안내", "linear / polar" in r["data"]["created"][0]["status"], str(r["data"]["created"]))
+
+    # --- 26.3 전용 옵션
+    FreeCAD.newDocument("T20_b")
+    base = [
+        {"op": "pad", "name": "Base", "plane": "XY", "position": 0, "profile": {"rect": {"center": [0, 0], "width": 40, "height": 30}}, "length": 10},
+        {"op": "pocket", "name": "Hole", "plane": "XY", "position": 10, "profile": {"circles": [{"center": [10, 0], "diameter": 6}]}, "through": True},
+        {"op": "chamfer", "name": "Ch", "size": 1, "edges": {"curve": "Circle", "radius": 3, "center": [10, 0, 10]}},
+    ]
+    r = rebuild.build_features(body="B", doc="T20_b", features=base)
+    check("T20_b 기본 형상", r["ok"] and r["data"]["stopped_at"] is None and r["data"]["volume"] < 12000, str(r["data"]["volume"]))
+    opts = [
+        ("defeature", {"op": "defeature", "name": "Def", "faces": {"surface": ["Cylinder", "Cone"]}}),
+        ("start_offset", {"op": "pad", "name": "PadOff", "plane": "XY", "position": 0, "profile": {"rect": {"center": [0, 0], "width": 40, "height": 30}}, "length": 5, "start_offset": 10}),
+        ("common", {"op": "pocket", "name": "Com", "plane": "XY", "position": 15, "profile": {"circles": [{"center": [0, 0], "diameter": 20}]}, "through": True, "operation": "common"}),
+    ]
+    if not new:
+        for label, spec in opts + [("suppressed", {"op": "pattern", "name": "PS", "kind": "polar", "axis": "Z", "occurrences": 4, "suppressed": [1]}),
+                                   ("cosmetic", {"op": "hole", "name": "HC", "plane": "XY", "position": 10, "profile": {"circles": [{"center": [-10, 0]}]}, "thread": {"size": "M4", "cosmetic": True}, "through": True})]:
+            r = rebuild.build_features(body="B", doc="T20_b", features=[spec])
+            st = r["data"]["created"][0]["status"]
+            check(f"1.1: {label} → '26.3 이상' 오류, 아무것도 안 만듦", "26.3" in st and r["data"]["stopped_at"] == spec["name"] and FreeCAD.getDocument("T20_b").getObject(spec["name"]) is None, st)
+        check("1.1: 거절 뒤에도 형상 그대로", abs(FreeCAD.getDocument("T20_b").getObject("B").Shape.Volume - r["data"]["volume"]) < 1e-3 and r["data"]["volume"] < 12000, str(r["data"]["volume"]))
+        for n in ("T20_a", "T20_b"):
+            FreeCAD.closeDocument(n)
+        return
+    r = measure("build_features", "T20 defeature·시작 오프셋·common", rebuild.build_features(body="B", doc="T20_b", features=[s for _, s in opts]))
+    c = {x["name"]: x for x in r["data"]["created"]}
+    check("26.3 옵션 3개 모두 Valid", r["ok"] and r["data"]["stopped_at"] is None and all(x["status"] == "Valid" for x in c.values()), str(r["data"]["created"]))
+    check("defeature: 구멍·챔퍼 면 2개 제거 → 부피 12000", len(c["Def"]["faces"]) == 2 and abs(c["Def"]["volume_after"] - 12000) < 1e-3, str(c["Def"]))
+    check("pad start_offset 10 + length 5 → 부피 18000 (z 10~15)", abs(c["PadOff"]["volume_after"] - 18000) < 1e-3, str(c["PadOff"]))
+    check("pocket common(지름 20 원) → 원기둥 π·10²·15", abs(c["Com"]["volume_after"] - math.pi * 100 * 15) < 1e-2 and c["Com"].get("operation") == "common", str(c["Com"]))
+    r = rebuild.build_features(body="B", doc="T20_a", features=[
+        {"op": "pocket", "name": "H3", "plane": "XY", "position": 10, "profile": {"circles": [{"center": [0, 12], "diameter": 4}]}, "through": True},
+        {"op": "pattern", "name": "PolS", "kind": "polar", "axis": "Z", "occurrences": 4, "suppressed": [1]},
+    ])
+    check("polar 4개 중 1개 끔 → 구멍 3개", r["ok"] and r["data"]["stopped_at"] is None and abs((v3 - r["data"]["volume"]) / plate - 3) < 1e-3, str(((v3 - r["data"]["volume"]) / plate, r["data"]["created"])))
+    r = rebuild.build_features(body="B", doc="T20_b", features=[{"op": "groove", "name": "G", "plane": "XZ", "position": 0, "profile": {"rect": {"center": [8, 14], "width": 2, "height": 2}}, "axis": {"x": 0}, "angle": 90, "start_angle": 45}])
+    g = r["data"]["created"][0]
+    check("groove start_angle 45 + angle 90 → Valid, 1/4 고리만큼 줄어듦", g["status"] == "Valid" and abs((math.pi * 100 * 15 - g["volume_after"]) - math.pi * (81 - 49) * 2 / 4) < 0.05, str(g))
+    for n in ("T20_a", "T20_b"):
+        FreeCAD.closeDocument(n)
+
+
 def test_registry_and_cap():
     section("레지스트리 / 하드캡")
     expected = {
@@ -1131,6 +1213,7 @@ def main():
         ("fem_fixes", test_fem_fixes),
         ("link_tools", test_link_tools),
         ("m19_multidoc_links", test_m19_multidoc_links),
+        ("m20_build_options", test_m20_build_options),
         ("registry_and_cap", test_registry_and_cap),
     ):
         run(name, fn)

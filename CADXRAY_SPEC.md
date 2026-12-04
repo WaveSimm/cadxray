@@ -452,6 +452,13 @@ STEP 분석 워크플로(CLAUDE.md에 추가): `import_step` → `get_document_g
    "volume": 8100.1, "valid": true, "invalid": [], "stopped_at": null}
   ```
 - API `[확인됨: api-notes 7·7.5·13]`: 스케치는 `AttachmentSupport=[(Origin 평면, "")]`, `MapMode="FlatFace"`, 오프셋은 `AttachmentOffset.Base.z`(수식이면 `setExpression(".AttachmentOffset.Base.z", ...)`). 호는 `Part.ArcOfCircle(Part.Circle(c, Z, r), a0, a1)` CCW만, 각도는 끝점에서 다시 계산. **트레이스 고정 규칙**: 선분·원은 Block, 호는 이음매마다 원래 정점에 Block한 구성점을 두고 양 끝 Coincident + Radius(호 5 − 1 − 2 − 2 = 0 DoF; 틈은 솔버가 닫는다). 지름 수식이 있는 원은 Block 대신 구성점(Block) + 중심 Coincident + 이름 붙인 `Diameter` 제약에 수식. Groove/Revolution 축은 첫 구성선 → `ReferenceAxis=(sketch, ["Axis0"])`. Fillet/Chamfer는 `Base=(tip, ["EdgeN", ...])`. 피처마다 `doc.recompute()` 후 `Invalid`면 `stop_on_error`에 따라 중단하고 `stopped_at`·상태 문자열을 돌려준다.
+- M20(2026-12-05) 추가 op·옵션 `[라이브 1.1.3·26.3.0, api-notes 22장]`:
+  - `hole`(양쪽 버전): `profile.circles`(중심만 있으면 된다) + `diameter` | `thread: {"size": "M6" | "M6x1.0", "type": "ISOMetricProfile", "model": false, "cosmetic": true, "left_handed": false}` + `through: true` | `depth`. `PartDesign::Hole`. 나사면 `Threaded`·`ThreadType`·`ThreadSize`를 주고 드릴 지름은 FreeCAD가 정한다(M6 → 5.0). `cosmetic`은 26.3의 `CosmeticThread`(기본 켜짐, `ModelThread`와 같이 못 쓴다). 응답 `thread: {type, size, model, cosmetic}`
+  - `pattern`(양쪽 버전): `kind: "linear"`(`direction: X|Y|Z`, `occurrences`, `spacing` | `length`) / `"polar"`(`axis: X|Y|Z`, `occurrences`, `angle` 기본 360). `features`를 비우면 직전 피처(Tip). `PartDesign::LinearPattern`/`PolarPattern`, 축은 Body Origin의 `X_Axis` 등. 변환 피처는 `addObject`만으로 Tip이 안 옮겨 가므로 `Body.Tip`을 직접 옮긴다. `suppressed: [i]`는 26.3의 `SuppressedIndices`(0 = 원본)
+  - `defeature`(26.3): `faces: ["Face7", ...]` 또는 필터 `{"surface": "Cylinder" | [...], "radius", "radius_tol", "radius_min/max", "center": [x|null, y|null, z|null](면 무게중심), "area", "bbox"}` — 직전 피처(Tip)의 면에서 고른다. `PartDesign::Defeaturing`, `Base=(tip, faces)`
+  - `start_offset`(26.3, pad·pocket·hole): `StartType="Offset"` + `StartOffset`. 오프셋은 피처 방향을 따른다(`reversed`면 반대쪽). `start_angle`(26.3, groove·revolution): 같은 속성의 각도판
+  - `operation: "common"`(26.3, pocket·groove·hole·subtractive helix): `Operation="Common"` — 깎지 않고 겹친 부분만 남긴다
+  - 26.3 전용 옵션은 1.1에서 **피처를 만들기 전에** "FreeCAD 26.3 이상에서만 됩니다" 입력 오류로 끝낸다. 26.3의 circular·path·point 패턴은 넣지 않았다(인스턴스 배치 규칙을 확인하지 못함) — `kind`에 주면 안내 오류
 - 이 툴은 문서를 저장하지 않는다. 만든 스케치는 `Visibility=False`.
 
 ### 7.19 `compare_shapes` (M7)
@@ -787,11 +794,10 @@ FreeCAD 1.1은 CalculiX(ccx)·Gmsh를 동봉한다(bin/). FEM 워크벤치를 �
 4. 하지 않은 것: Assembly Rigid Group(조인트 FeaturePython의 `ObjectsToRigidGroup`)·Snapshot(`Assembly::SnapshotGroup` 아래 FeaturePython)은 형상이 없는 객체라 `get_document_graph.by_type`에 보이는 것 외에 따로 처리하지 않는다(타입만 확인, 어셈블리를 만들어 돌려 보지는 않았다). `run_analysis`가 ccxtools 때문에 활성 문서를 대상 문서로 바꾸는 것은 그대로다
 5. **완료 기준**: `T14_asm`에서 doc 생략 호출에 활성 문서 경고·doc 지정 시 없음, T14_part.FCStd를 읽기 전용으로 바꾸면 trace_links에 `read_only: true`와 경고·save_document 오류, 26.3에서 `Part::LinkArrayLinear`(4자리·1개 끔)가 link_array·linear·instances 3이고 summary 인스턴스 8(1.1은 타입이 없어 SKIP). 두 버전 테스트 전부 통과
 
-### M20 — `build_features` 26.3 옵션 (M19 이후, 2026-12-05 추가, 구현 전)
-새 툴 없음 — 기존 op에 옵션을 더하고 1.1에서는 "이 버전에서는 지원하지 않습니다" 오류 봉투를 돌려준다(다른 동작으로 바꿔 실행하지 않는다).
-1. `defeature`(면 제거, STEP BaseFeature 수정용)를 먼저, 이어서 Pad·Pocket·Hole·Groove의 시작 오프셋, 빼기 피처의 Common 연산, 원형·경로·점 패턴, Hole의 표시용 나사산
-2. 속성 이름은 26.3 라이브 introspection으로 확인해 api-notes에 적은 뒤 구현한다
-3. 완료 기준은 착수할 때 정한다
+### M20 — `build_features` 26.3 옵션 (M19 이후, 2026-12-05 추가·완료)
+새 툴 없음 — `build_features`에 op 3개(`hole`·`pattern`·`defeature`)와 옵션(`start_offset`·`start_angle`·`operation`·`suppressed`·`thread.cosmetic`)을 더했다(7.18). 26.3 전용은 1.1에서 오류로 끝낸다(다른 동작으로 바꿔 실행하지 않는다).
+1. 하지 않은 것: circular·path·point 패턴(26.3에서 만들어지기는 하나 인스턴스 배치 규칙을 확인하지 못했다), Revolution/Groove `ProjectAxis`(축을 스케치 로컬 구성선으로 주는 지금 방식에서는 쓸 일이 없다), Midplane 부착, Thickness Recto Verso
+2. **완료 기준**: `T20_a`(80×80×10 판) — polar 4 → 구멍 4개, linear spacing 10 × 3 → y −30/−20/−10, hole M6 → `M6x1.0`·지름 5 관통, 없는 규격은 후보와 함께 입력 오류·조각 없음. `T20_b`(40×30×10 + 구멍 + 챔퍼) — 26.3: defeature로 부피 12000 복원, start_offset 10 + length 5 → 18000, common(지름 20) → π·10²·15, polar suppressed [1] → 3개, groove start_angle Valid. 1.1: 다섯 옵션 모두 "26.3 이상" 오류에 아무것도 안 만들고 형상 그대로. 두 버전 테스트 전부 통과
 
 ### M21 — 질량·재계산 (M20 이후, 2026-12-05 추가, 구현 전)
 1. `get_mass_properties`의 재질 연동, 26.3 Mass Properties 명령과 교차 검증(Python API가 있을 때만)

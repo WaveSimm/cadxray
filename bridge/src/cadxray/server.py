@@ -396,7 +396,7 @@ def build_features(
     create_body: bool = True,
     stop_on_error: bool = True,
 ) -> str:
-    """스케치 + Pad/Pocket/Groove/Revolution/Fillet/Chamfer 목록을 Body에 **순서대로 쌓는다**. 피처마다 재계산·검증.
+    """스케치 + Pad/Pocket/Hole/Groove/Revolution/Helix/Fillet/Chamfer/Pattern/Defeature 목록을 Body에 **순서대로 쌓는다**. 피처마다 재계산·검증.
 
     각 피처: {"op": "pad", "name": "PadBand1", "plane": "XY", "position": 53.68 (그 평면의 전역 좌표: XY→z, XZ→y, YZ→x),
              "profile": {...}, "length": 8.0 | "Params.h"}
@@ -409,6 +409,14 @@ def build_features(
 helix(나사·나선 홈, 축 Z): {"op":"helix","profile":{"polygon":[[r,z],...]},"axis_center":[cx,cy],"pitch":2,"height":10,"subtractive":true,"left_handed":false}.
        나선은 프로파일 각도 0°에서 시작하므로 한 피치 아래에서 시작하고 아래를 Pad로 되메운다.
     fillet/chamfer: "size", "edges": ["Edge3", ...] 또는 {"curve": "Circle", "radius": 1.7, "center": [x, null, null]}.
+    hole(나사 구멍): {"op":"hole","plane":"XY","position":10,"profile":{"circles":[{"center":[x,y]}]},"thread":{"size":"M6"} | "diameter":5.5,"through":true | "depth":8}.
+       나사는 드릴 지름으로 뚫고 규격을 속성에 남긴다. 실제 나선 형상은 "thread":{"size":"M6","model":true}. 26.3은 표시용 나사산(cosmetic)이 기본.
+    pattern(반복): {"op":"pattern","kind":"linear","direction":"Y","occurrences":3,"spacing":10 | "length":20} / {"kind":"polar","axis":"Z","occurrences":4,"angle":360}.
+       "features": ["Pocket1"] 을 안 주면 직전 피처. occurrences는 원본 포함.
+    **FreeCAD 26.3 전용**(1.1에서는 "26.3 이상에서만" 오류를 돌려주고 아무것도 만들지 않는다):
+       defeature(면을 지우고 메움 — STEP의 구멍·챔퍼·필렛 제거): {"op":"defeature","faces":["Face7"] | {"surface":["Cylinder","Cone"],"radius":3,"center":[x,y,null]}}
+       pad/pocket/hole "start_offset": 5 (스케치 평면에서 떨어져 시작 — 마스터 스케치 하나로 여러 피처), groove/revolution "start_angle": 45
+       pocket/groove/hole/helix "operation": "common" (깎지 않고 겹친 부분만 남긴다), pattern "suppressed": [1] (그 번째 인스턴스 끔, 0 = 원본)
     params={"h": 16}는 Spreadsheet 'Params' 별칭으로 기록되어 수식에서 Params.h로 쓴다.
     떨어진 Pad는 한 Body에 못 넣는다 → 겹치게 순서대로. 실패하면 stopped_at과 status에 원인.
     """
