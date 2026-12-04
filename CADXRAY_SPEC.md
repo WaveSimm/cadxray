@@ -604,7 +604,8 @@ STL/OBJ/PLY/3MF 메시를 **참고용 Mesh 객체**로 읽는다(변환하지 �
 ### 7.42 `trace_links` (M14)
 - 입력: `doc=None, max_depth=5, max_links=200, include_local=False`
 - 문서의 객체 중 `OutList`에 **다른 문서의 객체**가 있는 것(App::Link·LinkElement·Link 배열·LinkGroup·SubShapeBinder·Part 불리언·기타)과 `Link not restored` 상태(파일 없음)를 모은다. Link는 `LinkedObject`(직접 대상)·`getLinkedObject(True)`(최종 대상)·hops(Link의 Link 단수)·`ElementCount`(배열)를 적는다. 대상 문서로 내려가며(`max_depth`) 문서 사슬을 만들고, `getDependentDocuments()`에만 잡히는 문서(수식 참조)도 붙인다
-- 출력: `{"summary": {"documents", "external_links", "local_links", "broken", "link_arrays", "instances", "by_target_document", "problems"}, "documents": [{"name", "label", "file", "open", "objects", "invalid", "invalid_objects", "depth", "via"}], "links": [{"name", "label", "type", "kind": "link|link_array|link_group|binder|reference", "document", "depth", "external", "target": {"name", "document", "file", "invalid"}, "final_target"?, "hops", "element_count"?, "references"?, "broken"?: {"object", "file"}}], "problems": [{"id", "kind": "broken_link|invalid_in_linked", "document", "object", "detail", "fix"}]}`
+- 출력: `{"summary": {"documents", "external_links", "local_links", "broken", "link_arrays", "instances", "by_target_document", "problems"}, "documents": [{"name", "label", "file", "open", "objects", "invalid", "invalid_objects", "read_only", "depth", "via"}], "links": [{"name", "label", "type", "kind": "link|link_array|link_group|binder|reference", "document", "depth", "external", "target": {"name", "document", "file", "invalid"}, "final_target"?, "hops", "element_count"?, "array_type"?, "suppressed"?, "instances"?, "references"?, "broken"?: {"object", "file"}}], "problems": [{"id", "kind": "broken_link|invalid_in_linked", "document", "object", "detail", "fix"}]}`
+- M19(2026-12-05): Link 판정은 `App::Link` 파생 전체 — 26.3의 `Part::LinkArrayLinear/Polar/Circular/Path/Point`는 `kind: link_array`, `array_type`(linear 등), `element_count`(자리 수), `suppressed`(꺼 둔 자리), `instances`(= 자리 − 끔). 배열이 펼쳐 놓은 `App::LinkElement`는 따로 세지 않는다. `documents[].read_only`는 파일이 쓰기 불가일 때 true(있으면 경고)
 - 연결 문서는 FreeCAD가 부모를 열 때 자동으로 같이 연다(파일이 없으면 Link가 Invalid + "Link not restored / Linked file: x.FCStd"). 이후 진단은 기존 툴에 `doc=<연결 문서>`
 
 ### 7.41 `get_mass_properties`의 `stability` (M13 부가)
@@ -778,11 +779,13 @@ FreeCAD 1.1은 CalculiX(ccx)·Gmsh를 동봉한다(bin/). FEM 워크벤치를 �
 3. `docs/api-notes.md` 22장에 26.3에서 확인한 사실, CLAUDE.md 테스트 명령에 26.3, README·package.xml의 지원 버전
 4. **완료 기준**: 1.1.3과 26.3의 freecadcmd에서 핸들러 테스트 전부 통과(같은 개수), 브릿지 테스트 통과, 26.3 GUI에서 `ping`(`freecad_version` 26.3.x)·`get_document_graph`·`get_screenshot` 왕복
 
-### M19 — 여러 문서·링크 (M18 이후, 2026-12-05 추가, 구현 전)
+### M19 — 여러 문서·링크 (M18 이후, 2026-12-05 추가·완료)
 26.3은 문서마다 편집 상태·undo가 따로다. 새 툴 없음.
-1. 수정 툴이 대상 문서를 접수 시점에 고정하는지 점검(ActiveDocument·편집 중 문서에 기대는 곳 제거)
-2. `trace_links`·`get_document_graph`가 26.3의 Link 배열(Linear/Polar/Circular/Path/Point), Assembly Rigid Group·Snapshot, 읽기 전용 문서를 인식. 인스턴스 수는 툴이 직접 센다
-3. 완료 기준은 착수할 때 26.3 라이브 확인 뒤 정한다
+1. 대상 문서: 핸들러는 시작할 때 `util.get_doc`으로 문서를 한 번 정하고 끝까지 그것만 쓴다(점검 결과 이미 그렇다). `doc`을 안 줬는데 문서가 여럿 열려 있으면 `rpc_server`가 "활성 문서 'X'에 적용했습니다" 경고를 붙인다
+2. `trace_links`가 26.3의 Link 배열 5종을 인식하고 인스턴스를 직접 센다(7.42). `make_drawing`은 Link 파생 소스도 Compound로 묶는다
+3. 읽기 전용: `list_documents[].read_only`, `trace_links.documents[].read_only`(+경고), `save_document`는 읽기 전용 파일이면 오류 봉투
+4. 하지 않은 것: Assembly Rigid Group(조인트 FeaturePython의 `ObjectsToRigidGroup`)·Snapshot(`Assembly::SnapshotGroup` 아래 FeaturePython)은 형상이 없는 객체라 `get_document_graph.by_type`에 보이는 것 외에 따로 처리하지 않는다(타입만 확인, 어셈블리를 만들어 돌려 보지는 않았다). `run_analysis`가 ccxtools 때문에 활성 문서를 대상 문서로 바꾸는 것은 그대로다
+5. **완료 기준**: `T14_asm`에서 doc 생략 호출에 활성 문서 경고·doc 지정 시 없음, T14_part.FCStd를 읽기 전용으로 바꾸면 trace_links에 `read_only: true`와 경고·save_document 오류, 26.3에서 `Part::LinkArrayLinear`(4자리·1개 끔)가 link_array·linear·instances 3이고 summary 인스턴스 8(1.1은 타입이 없어 SKIP). 두 버전 테스트 전부 통과
 
 ### M20 — `build_features` 26.3 옵션 (M19 이후, 2026-12-05 추가, 구현 전)
 새 툴 없음 — 기존 op에 옵션을 더하고 1.1에서는 "이 버전에서는 지원하지 않습니다" 오류 봉투를 돌려준다(다른 동작으로 바꿔 실행하지 않는다).

@@ -56,6 +56,17 @@ def get_doc(name=None):
     return doc, None
 
 
+def doc_read_only(doc):
+    """문서 파일이 있고 쓸 수 없으면 True, 쓸 수 있으면 False, 아직 파일이 없으면 None.
+    26.3은 이런 문서를 트리에 읽기 전용으로 표시한다(릴리스 노트 PR #26702). 판정은 파일 권한만 본다."""
+    import os
+
+    fn = getattr(doc, "FileName", "") or ""
+    if not fn or not os.path.isfile(fn):
+        return None
+    return not os.access(fn, os.W_OK)
+
+
 def round_vec(v, nd=4):
     return [round(float(v.x), nd), round(float(v.y), nd), round(float(v.z), nd)]
 

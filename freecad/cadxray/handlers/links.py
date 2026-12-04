@@ -25,10 +25,39 @@ def _doc_of(obj):
         return None
 
 
+def _is_link(obj):
+    """App::Link와 그 파생(26.3의 Part::LinkArrayLinear 등). [라이브 26.3.0: Part::LinkArray*.isDerivedFrom("App::Link")]"""
+    t = obj.TypeId
+    if t in ("App::Link", "App::LinkElement", "Part::Link") or t.startswith("Part::LinkArray"):
+        return True
+    try:
+        return bool(obj.isDerivedFrom("App::Link"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _array_info(obj):
+    """Link 배열의 종류·개수. ElementCount는 꺼 둔 자리(SuppressedPositions)까지 센 값이라 실제 인스턴스는 그만큼 적다
+    [라이브 26.3.0: Linear 4개 중 1개를 끄면 ElementCount 4, Shape의 솔리드 3]."""
+    t = obj.TypeId
+    count = int(getattr(obj, "ElementCount", 0) or 0)
+    info = {"element_count": count}
+    if t.startswith("Part::LinkArray"):
+        info["array_type"] = t[len("Part::LinkArray"):].lower() or "generic"
+    try:
+        suppressed = len(getattr(obj, "SuppressedPositions", None) or [])
+    except Exception:  # noqa: BLE001
+        suppressed = 0
+    if suppressed:
+        info["suppressed"] = suppressed
+    info["instances"] = max(count - suppressed, 0)
+    return info
+
+
 def _kind(obj):
     t = obj.TypeId
-    if t in ("App::Link", "App::LinkElement", "Part::Link"):
-        if getattr(obj, "ElementCount", 0):
+    if _is_link(obj):
+        if t.startswith("Part::LinkArray") or getattr(obj, "ElementCount", 0):
             return "link_array"
         return "link"
     if t == "App::LinkGroup":
@@ -62,7 +91,8 @@ def _doc_summary(d):
         except Exception:  # noqa: BLE001
             pass
     return {"name": d.Name, "label": util.label(d), "file": d.FileName or None, "open": True, "objects": len(d.Objects),
-            "invalid": len(invalid), "invalid_objects": invalid[:20], "modified": bool(getattr(d, "Modified", False))}
+            "invalid": len(invalid), "invalid_objects": invalid[:20], "modified": bool(getattr(d, "Modified", False)),
+            "read_only": util.doc_read_only(d)}
 
 
 def _external_refs(obj, home):
@@ -100,7 +130,7 @@ def _entry(obj, home, depth_of):
     e = {"name": obj.Name, "label": util.label(obj), "type": obj.TypeId, "kind": kind, "external": bool(ext) or final_ext or (broken is not None),
          "state": list(obj.State)}
     if kind == "link_array":
-        e["element_count"] = int(getattr(obj, "ElementCount", 0))
+        e.update(_array_info(obj))
     if direct is not None:
         dd = _doc_of(direct)
         e["target"] = {"name": direct.Name, "label": util.label(direct), "type": direct.TypeId, "document": dd.Name if dd else None,
@@ -147,7 +177,18 @@ def trace_links(doc=None, max_depth=5, max_links=200, include_local=False):
         visited = {d.Name}
         while queue:
             cur, depth = queue.pop(0)
+            # 배열이 펼쳐 놓은 요소(App::LinkElement)는 배열 항목이 대표한다 — 따로 세면 인스턴스가 두 번 잡힌다
+            # [라이브 26.3.0: Part::LinkArrayLinear는 ShowElement 기본값이 켜져 있어 요소 객체가 문서에 생긴다]
+            owned = set()
+            for a in cur.Objects:
+                if _is_link(a):
+                    try:
+                        owned.update(x.Name for x in (getattr(a, "ElementList", None) or []))
+                    except Exception:  # noqa: BLE001
+                        pass
             for obj in cur.Objects:
+                if obj.Name in owned:
+                    continue
                 kind = _kind(obj)
                 ext = _external_refs(obj, cur)
                 broken = _broken_info(obj)
@@ -197,11 +238,14 @@ def trace_links(doc=None, max_depth=5, max_links=200, include_local=False):
             if tgt:
                 by_doc[tgt] = by_doc.get(tgt, 0) + 1
         summary = {"documents": len(documents), "external_links": len(ext_links), "local_links": len(links) - len(ext_links), "broken": len([l for l in links if l.get("broken")]),
-                   "link_arrays": len([l for l in links if l["kind"] == "link_array"]), "instances": sum(l.get("element_count") or 1 for l in ext_links if l["kind"] in ("link", "link_array")),
+                   "link_arrays": len([l for l in links if l["kind"] == "link_array"]), "instances": sum(l.get("instances", l.get("element_count") or 1) for l in ext_links if l["kind"] in ("link", "link_array")),
                    "by_target_document": by_doc, "problems": len(problems)}
         truncated = len(links) > int(max_links)
         data = {"document": d.Name, "summary": summary, "documents": list(documents.values()), "links": links[: int(max_links)], "links_total": len(links),
                 "problems": problems}
+        ro = [x["name"] for x in documents.values() if x.get("read_only")]
+        if ro:
+            warnings.append(f"읽기 전용 문서: {', '.join(ro)} — 고쳐도 그 파일에는 저장할 수 없습니다(save_document에 path를 주세요).")
         if not ext_links and not problems:
             warnings.append("외부 문서를 가리키는 Link가 없습니다. 같은 문서 안의 Link까지 보려면 include_local=True.")
         if truncated:

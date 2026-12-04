@@ -860,6 +860,55 @@ def test_link_tools():
     check("'Link not restored' 상태 파싱 → 객체·파일", b and b["object"] == "Body" and b["file"] == "T14_part.FCStd", str(b))
 
 
+def test_m19_multidoc_links():
+    section("M19: 여러 문서·읽기 전용·Link 배열(26.3)")
+    import stat
+
+    # 1) doc을 안 주고 문서가 여럿이면 어느 문서에 적용했는지 경고
+    FreeCAD.setActiveDocument("T14_asm")
+    out = json.loads(rpc_server.call("get_document_graph", json.dumps({"max_objects": 1})))
+    check("doc 생략 + 문서 여럿 → 활성 문서 경고", out["ok"] and out["data"]["document"] == "T14_asm" and any("doc을 지정하지" in w and "T14_asm" in w for w in out["warnings"]), str(out.get("warnings")))
+    out = json.loads(rpc_server.call("get_document_graph", json.dumps({"doc": "T14_part", "max_objects": 1})))
+    check("doc 지정 → 경고 없음", out["ok"] and not any("doc을 지정하지" in w for w in out["warnings"]), str(out.get("warnings")))
+
+    # 2) 읽기 전용 문서
+    r = documents.list_documents()
+    by = {x["name"]: x for x in r["data"]}
+    check("list_documents read_only: 저장된 문서 False, 파일 없는 문서 None", by["T14_part"]["read_only"] is False and by["T1_clean"]["read_only"] is None, str((by["T14_part"]["read_only"], by["T1_clean"]["read_only"])))
+    part_file = FreeCAD.getDocument("T14_part").FileName
+    os.chmod(part_file, stat.S_IREAD)
+    try:
+        r = links.trace_links(doc="T14_asm")
+        docs = {x["name"]: x for x in r["data"]["documents"]}
+        check("trace_links: 읽기 전용 연결 문서 표시 + 경고", docs["T14_part"]["read_only"] is True and docs["T14_asm"]["read_only"] is False and any("읽기 전용" in w and "T14_part" in w for w in r["warnings"]), str((docs["T14_part"]["read_only"], r["warnings"])))
+        r = documents.save_document(doc="T14_part")
+        check("읽기 전용 문서 저장 → 오류 봉투", not r["ok"] and "읽기 전용" in r["error"], str(r))
+    finally:
+        os.chmod(part_file, stat.S_IREAD | stat.S_IWRITE)
+
+    # 3) 26.3의 Part::LinkArray* (1.1에는 없다)
+    ad = FreeCAD.getDocument("T14_asm")
+    if "Part::LinkArrayLinear" not in ad.supportedTypes():
+        skip("Part::LinkArrayLinear 인식", f"FreeCAD {util.version_string()}에는 없는 타입")
+        return
+    arr = ad.addObject("Part::LinkArrayLinear", "ArrLin")
+    arr.LinkedObject = FreeCAD.getDocument("T14_part").getObject("Body")
+    arr.Direction = (ad.getObject("LocalBox"), ["Edge1"])
+    arr.Occurrences = 4
+    arr.Length = 60
+    arr.SuppressedPositions = [(1, 0)]
+    ad.recompute()
+    r = links.trace_links(doc="T14_asm")
+    check("Link 배열 추가 후 trace_links ok", r["ok"], str(r.get("error")))
+    e = {x["name"]: x for x in r["data"]["links"]}.get("ArrLin")
+    check("LinkArrayLinear: link_array·linear·자리 4·끔 1·인스턴스 3, 외부 대상 Body",
+          bool(e) and e["kind"] == "link_array" and e.get("array_type") == "linear" and e["element_count"] == 4 and e.get("suppressed") == 1 and e["instances"] == 3
+          and e["external"] and e["target"]["document"] == "T14_part", str(e))
+    check("summary: 배열 2개, 인스턴스 = 1 + 1 + 3 + 3", r["data"]["summary"]["link_arrays"] == 2 and r["data"]["summary"]["instances"] == 8, str(r["data"]["summary"]))
+    ad.removeObject("ArrLin")
+    ad.recompute()
+
+
 def test_registry_and_cap():
     section("레지스트리 / 하드캡")
     expected = {
@@ -1081,6 +1130,7 @@ def main():
         ("fem_m16", test_fem_m16),
         ("fem_fixes", test_fem_fixes),
         ("link_tools", test_link_tools),
+        ("m19_multidoc_links", test_m19_multidoc_links),
         ("registry_and_cap", test_registry_and_cap),
     ):
         run(name, fn)

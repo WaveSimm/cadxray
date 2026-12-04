@@ -81,7 +81,7 @@ def _resolve_source(doc, source, page_name):
         if not hasattr(o, "Shape") or o.Shape.isNull():
             raise _DrawError(f"{o.Name}에 형상이 없습니다.")
     warnings = []
-    need_compound = len(objs) > 1 or objs[0].TypeId in ("App::Link", "App::LinkGroup")
+    need_compound = len(objs) > 1 or objs[0].TypeId in ("App::Link", "App::LinkGroup") or objs[0].isDerivedFrom("App::Link")
     if need_compound:
         cname = f"{page_name}_Source"
         comp = doc.getObject(cname)

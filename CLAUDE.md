@@ -87,6 +87,7 @@
 2. `documents`가 사슬이다(depth 0 = 이 문서). 연결 문서는 이미 열려 있으므로 그 이름으로 `get_document_graph(doc=...)` → 기존 진단 워크플로. 고친 뒤 부모 문서에서 `tracked_recompute`
 3. 깨진 링크는 파일을 제자리에 돌려놓거나 `open_document(경로)`로 열고 부모를 다시 연다. Link 배열은 `element_count`가 인스턴스 수다
 4. 같은 문서 안의 Link(부품 종류당 Body 하나 + Link 인스턴스 구조)는 기본 목록에 없다 — `include_local=True`
+5. 26.3의 Link 배열(`Part::LinkArrayLinear` 등)은 `array_type`과 함께 온다. 개수는 `instances`(꺼 둔 자리 `suppressed`를 뺀 값)로 말한다. `documents[].read_only`가 true면 그 파일에는 저장할 수 없다 — 고치기 전에 사용자에게 알린다
 
 ### 읽을 때 주의
 - `suggest_sketch_fixes`의 `effect`는 사본에서 잰 값이다. `add_dimension`(low)은 현재 값을 치수로 굳히는 것이라 설계 치수인지 사용자에게 확인한다. `open_vertices`는 Shape 기준이라 solve만으로는 안 바뀐다(툴이 recompute한다)
@@ -101,6 +102,7 @@
 - `section_profile`의 좌표는 스케치 로컬 2D다(XZ 평면은 (X, Z), YZ 평면은 (Y, Z)). `sketch_plane.build_features`를 그대로 `build_features`의 `plane`/`position`에 넣는다
 - `analyze_mesh`의 `thread.center`·`center`는 단면 좌표(축이 Z면 X,Y)다. `levels[].facets`는 개수뿐이다
 - `open_document`로 다시 연 문서의 이름은 파일명이다(원래 문서 이름은 남지 않는다)
+- 응답 `warnings`에 "doc을 지정하지 않아 활성 문서 'X'에 적용했습니다"가 있으면 문서가 여럿 열려 있는 것이다. 의도한 문서가 아니면 `doc`을 주고 다시 부른다. 수정 툴은 문서가 여럿이면 처음부터 `doc`을 준다
 - `make_drawing`의 치수는 Projected 모드라 DistanceX/Y가 뷰 축을 따른다. 상세 뷰(`view`에 `ref` 글자)에서도 같은 방식으로 잰다
 - `run_analysis`가 "nonpositive jacobian"으로 실패하면 메시가 찌그러진 것 — `setup_analysis(mesh_size=더 작게)` 또는 `order="1st"`. 결과 절점 좌표는 변형 전 좌표다
 - 고정·하중 면에 곡면이 있으면 `setup_analysis`가 2차 요소 중간 절점을 곡면에 둔다(`mesh.second_order_linear: false`, 경고로 알림). 그렇지 않으면 그 면에 하중이 실리지 않는다. `run_analysis`의 `inp_check`에서 `uncovered`(재질 없는 요소)와 `cload_lines`/`dload_lines`(하중 줄)를 본다 — 0이면 툴이 error로 막는다

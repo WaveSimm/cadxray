@@ -80,6 +80,24 @@ def _dump(obj, capped=True):
     return text
 
 
+def _run(fn, params):
+    """메인 스레드에서 핸들러를 부른다. doc을 안 줬는데 문서가 여럿 열려 있으면 어느 문서에 적용했는지 경고로 남긴다.
+
+    26.3은 문서마다 편집 상태가 따로라 여러 문서를 동시에 열어 두고 일한다 — 활성 문서가 사용자가 생각한 것과
+    다를 수 있다. 대상은 호출 시작 시점의 활성 문서로 고정된다(util.get_doc)."""
+    names = list(FreeCAD.listDocuments().keys())
+    active = FreeCAD.ActiveDocument.Name if FreeCAD.ActiveDocument else None
+    result = fn(**params)
+    try:
+        takes_doc = "doc" in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        takes_doc = False
+    if takes_doc and not params.get("doc") and active and len(names) > 1 and isinstance(result, dict) and result.get("ok"):
+        result.setdefault("warnings", []).append(
+            f"doc을 지정하지 않아 활성 문서 '{active}'에 적용했습니다(열린 문서 {len(names)}개). 다른 문서면 doc으로 지정하세요.")
+    return result
+
+
 def call(tool_name, params_json="{}"):
     """브릿지가 부르는 유일한 RPC 메서드. 항상 JSON 문자열을 돌려준다."""
     try:
@@ -105,7 +123,7 @@ def call(tool_name, params_json="{}"):
     # 겹치는 경우(execute_code의 timeout)를 피하기 위함이다.
     try:
         result = main_thread.submit(
-            lambda: fn(**params), timeout=_timeout_for(tool_name, params)
+            lambda: _run(fn, params), timeout=_timeout_for(tool_name, params)
         )
     except TypeError as e:
         return _dump(util.error(f"'{tool_name}' 인자 오류: {e}"))

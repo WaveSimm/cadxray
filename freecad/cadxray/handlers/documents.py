@@ -43,6 +43,7 @@ def list_documents():
                 "saved": bool(doc.isSaved()),
                 "modified": not bool(doc.isSaved()),
                 "touched": bool(doc.isTouched()),
+                "read_only": util.doc_read_only(doc),
             }
         )
     return util.envelope(out, t0=t0)
@@ -92,6 +93,8 @@ def save_document(doc=None, path=None, overwrite=False):
         else:
             if not d.FileName:
                 return util.error(f"문서 '{d.Name}'은 아직 파일이 없습니다. path를 주세요.")
+            if util.doc_read_only(d):
+                return util.error(f"'{d.FileName}'은 읽기 전용이라 저장할 수 없습니다. path로 다른 이름에 저장하세요.")
             d.save()
     except Exception as e:  # noqa: BLE001
         return util.error(f"저장 실패: {e}", e)
