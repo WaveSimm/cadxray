@@ -173,6 +173,7 @@ def tracked_recompute(
     - new_errors: 이번 수정 때문에 새로 깨진 객체 (status에 원인)
     - persistent: 아직 안 고쳐진 객체
     objects를 주면 그 객체만 재계산한다. 전체를 강제로 다시 계산하려면 force=True.
+    FreeCAD 26.3이면 fine_grained_recompute(실험 기능 '속성 단위 재계산'이 켜져 있는지)를 같이 준다 — 켜져 있으면 바뀐 값에 의존하는 객체만 재계산돼 recomputed가 작다. 툴은 이 설정을 바꾸지 않는다.
     """
     return client.call(
         "tracked_recompute",
@@ -324,7 +325,8 @@ def get_mass_properties(
 
     어셈블리(M16): names=["A","B"] + densities={"A": 7.85, "B": 1.27}(이름 또는 라벨)로 부품별 밀도를 주면 총 질량과 질량 가중 무게중심, 부품별 표(parts)를 준다.
 
-    예: 알루미늄 2.7, 강 7.85, 스테인리스 7.9, ABS 1.04, PLA 1.24.
+    밀도를 안 주면 FreeCAD에서 그 객체에 지정한 재질(ShapeMaterial)의 밀도를 쓴다(Link는 대상의 재질). 어느 쪽을 썼는지는 density_source("argument" / "material:<이름>").
+    재질도 없으면 질량 없이 부피만 준다. 예: 알루미늄 2.7, 강 7.85, 스테인리스 7.9, ABS 1.04, PLA 1.24.
     stability=True면 무게중심이 바닥 접지(볼록껍질) 안에 있는지, 여유(margin_mm), 넘어지는 기울기(tip_over_deg), verdict(stable/tippy/unstable)도 준다(+Z가 위).
     """
     return client.call(

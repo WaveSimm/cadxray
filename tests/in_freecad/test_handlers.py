@@ -991,6 +991,74 @@ def test_m20_build_options():
         FreeCAD.closeDocument(n)
 
 
+def test_m21_mass_recompute():
+    section("M21: 재질 밀도로 질량 / 속성 단위 재계산 표시")
+    import Materials
+
+    if "T21" in FreeCAD.listDocuments():
+        FreeCAD.closeDocument("T21")
+    d = FreeCAD.newDocument("T21")
+    box = d.addObject("Part::Box", "Box")          # 10×10×10 = 1 cm³
+    bare = d.addObject("Part::Box", "Bare")
+    bare.Placement.Base = FreeCAD.Vector(20, 0, 0)
+    link = d.addObject("App::Link", "LinkBox")
+    link.LinkedObject = box
+    link.Placement.Base = FreeCAD.Vector(0, 20, 0)
+    d.recompute()
+    r = shape_features.get_mass_properties(name="Box", doc="T21")
+    check("재질 없음(Default) → 질량 없음 + 안내", r["ok"] and "mass_g" not in r["data"] and "mass_hint" in r["data"], str(r["data"].get("mass_g")))
+    steel = [m for m in Materials.MaterialManager().Materials.values() if m.Name == "Steel-Generic" and m.hasPhysicalProperty("Density") and m.getPhysicalValue("Density") is not None]
+    check("재질 라이브러리에 밀도 있는 Steel-Generic", len(steel) >= 1, str(len(steel)))
+    box.ShapeMaterial = steel[0]
+    d.recompute()
+    rho = float(steel[0].getPhysicalValue("Density").getValueAs("g/cm^3"))
+    r = measure("get_mass_properties", "T21 재질 밀도", shape_features.get_mass_properties(name="Box", doc="T21"))
+    check("재질 지정 → 밀도·질량(1 cm³ × 밀도), 출처 material", r["ok"] and abs(r["data"]["mass_g"] - rho) < 1e-3 and abs(rho - 7.9) < 0.2 and r["data"]["density_source"] == "material:Steel-Generic", str((r["data"].get("mass_g"), r["data"].get("density_source"))))
+    r = shape_features.get_mass_properties(name="Box", doc="T21", density=2.7)
+    check("density 인자가 재질보다 우선", abs(r["data"]["mass_g"] - 2.7) < 1e-6 and r["data"]["density_source"] == "argument", str(r["data"].get("density_source")))
+    r = shape_features.get_mass_properties(name="LinkBox", doc="T21")
+    check("Link → 대상의 재질", r["ok"] and abs(r["data"].get("mass_g", 0) - rho) < 1e-3, str(r.get("error") or r["data"].get("mass_g")))
+    r = shape_features.get_mass_properties(names=["Box", "Bare", "LinkBox"], doc="T21")
+    parts = {x["name"]: x for x in r["data"]["parts"]}
+    check("어셈블리: 재질 있는 부품만 질량, 없는 부품은 경고", r["ok"] and abs(parts["Box"]["mass_g"] - rho) < 1e-3 and parts["Box"]["density_source"].startswith("material:") and "mass_g" not in parts["Bare"]
+          and abs(parts["LinkBox"]["mass_g"] - rho) < 1e-3 and any("Bare" in w for w in r["warnings"]), str((parts, r["warnings"])))
+    r = shape_features.get_mass_properties(names=["Box", "Bare"], doc="T21", densities={"Bare": 1.0, "Box": 2.0})
+    parts = {x["name"]: x for x in r["data"]["parts"]}
+    check("densities가 재질보다 우선, 합 3 g", abs(parts["Box"]["mass_g"] - 2.0) < 1e-6 and parts["Box"]["density_source"] == "argument" and abs(r["data"]["mass_g"] - 3.0) < 1e-3, str(r["data"].get("mass_g")))
+
+    # 속성 단위 재계산(26.3 실험 기능): 변수 25개·상자 25개, 변수 하나만 바꾼다
+    sh = d.addObject("Spreadsheet::Sheet", "Params")
+    for i in range(25):
+        sh.set(f"A{i + 1}", f"p{i}")
+        sh.set(f"B{i + 1}", "10")
+        sh.setAlias(f"B{i + 1}", f"p{i}")
+    d.recompute()
+    for i in range(25):
+        b = d.addObject("Part::Box", f"PB{i}")
+        b.setExpression("Length", f"Params.p{i}")
+    d.recompute()
+    pg = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/General")
+    orig = pg.GetBool("FineGrainedRecompute", False)
+    new = util.freecad_version() >= (26, 3)
+    try:
+        pg.SetBool("FineGrainedRecompute", False)
+        sh.set("B1", "25")
+        r = recompute.tracked_recompute(doc="T21")
+        hint = any("속성 단위 재계산" in w for w in r["warnings"])
+        if new:
+            check("26.3 꺼짐: fine_grained_recompute false, 26개 재계산 + 안내", r["data"].get("fine_grained_recompute") is False and r["data"]["recomputed"] >= 26 and hint, str((r["data"].get("fine_grained_recompute"), r["data"]["recomputed"], r["warnings"])))
+            pg.SetBool("FineGrainedRecompute", True)
+            sh.set("B1", "30")
+            r = recompute.tracked_recompute(doc="T21")
+            check("26.3 켜짐: 2개만 재계산, 값은 같음, 안내 없음", r["data"].get("fine_grained_recompute") is True and r["data"]["recomputed"] == 2 and abs(d.getObject("PB0").Length.Value - 30) < 1e-9
+                  and abs(d.getObject("PB1").Length.Value - 10) < 1e-9 and not any("속성 단위 재계산" in w for w in r["warnings"]), str((r["data"]["recomputed"], d.getObject("PB0").Length.Value)))
+        else:
+            check("1.1: fine_grained_recompute 키 없음, 안내 없음", "fine_grained_recompute" not in r["data"] and not hint and abs(d.getObject("PB0").Length.Value - 25) < 1e-9, str(r["data"].keys()))
+    finally:
+        pg.SetBool("FineGrainedRecompute", orig)
+    FreeCAD.closeDocument("T21")
+
+
 def test_registry_and_cap():
     section("레지스트리 / 하드캡")
     expected = {
@@ -1214,6 +1282,7 @@ def main():
         ("link_tools", test_link_tools),
         ("m19_multidoc_links", test_m19_multidoc_links),
         ("m20_build_options", test_m20_build_options),
+        ("m21_mass_recompute", test_m21_mass_recompute),
         ("registry_and_cap", test_registry_and_cap),
     ):
         run(name, fn)

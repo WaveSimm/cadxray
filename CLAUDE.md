@@ -79,7 +79,7 @@
 4. 안전율이 목표(기본 2) 미만이면 `suggest_reinforcement` → 후보를 **번호 목록**으로(종류·기대 안전율·확신도). 사용자가 고르면 `build_features`/`execute_code`로 반영하고 3번을 다시 한다
 5. 변위를 보고 싶으면 `inspect_results(field="displacement", show="displacement")`. 해석 객체는 문서에 남는다(같은 이름으로 setup하면 지우고 다시 만든다)
 6. 여러 부품이면 `setup_analysis(names=[...], material={"A": "STEEL", "B": "PETG"})` — 맞닿은 면은 완전 접합으로 푼다(볼트·접촉·마찰 없음). 부품은 generalFuse로 접합면을 새겨 묶으므로 `mesh.interface_shared_nodes`가 0이면 실제로 맞닿지 않은 것이다. 부품이 겹치면 "어느 부품에도 대응하지 않습니다" 오류 → `check_interference`로 확인. 공진이 걱정이면 `analysis_type="frequency"`(하중 불필요) → `summary.modes`의 1차 고유진동수와 가진 주파수(모터 rpm/60)를 비교. 좌굴은 지원하지 않는다
-7. 어셈블리 무게·무게중심은 `get_mass_properties(names=[...], densities={...})`
+7. 어셈블리 무게·무게중심은 `get_mass_properties(names=[...], densities={...})`. 밀도를 안 주면 FreeCAD에 지정된 재질의 밀도를 쓴다 — `density_source`가 `material:<이름>`인지 `argument`인지 같이 말한다. 재질도 없는 부품은 질량에서 빠지고 경고로 나온다
 8. 한계를 항상 붙인다: 선형 정적·등방성, FDM 출력물은 층 방향으로 더 약함, 재질 표는 경험값
 
 ### 어셈블리(Link) 문서 추적 워크플로 (M14)
@@ -95,7 +95,7 @@
 - 제약 번호는 `id`(1-based, GUI 제약 패널과 같음)와 `index`(0-based, `sk.Constraints[index]`)가 같이 온다. 사용자에게는 `id`로 말한다
 - `open_vertices`는 열린 곳 한 군데당 2개(양쪽 끝점)다
 - `analyze_shape`의 `shape`는 PartDesign 피처면 Body 누적 형상이다. 피처 자체는 `feature_own_shape`
-- `tracked_recompute`에서 실패한 객체는 `Invalid`와 함께 `Touched`도 남는다. 에러 판단은 `Invalid`(= `new_errors`/`persistent`)로
+- `tracked_recompute`에서 실패한 객체는 `Invalid`와 함께 `Touched`도 남는다. 에러 판단은 `Invalid`(= `new_errors`/`persistent`)로. 26.3의 `fine_grained_recompute`가 true면 `recomputed`가 작은 것이 정상이다(바뀐 값에 의존하는 객체만 계산). 이 설정을 켜라는 안내가 나와도 실험 기능이니 사용자에게 묻고, 툴로 바꾸지 않는다
 - `find_holes`의 `through`는 휴리스틱이다(구멍 양 끝 바깥이 재료 밖인지). 포켓 바닥으로 뚫린 구멍은 관통으로 보일 수 있다. `center`는 구멍 축의 중간점, `start`/`end`가 양 끝
 - `check_interference`는 `distToShape`가 0일 때만 `common()`을 부른다. 큰 어셈블리는 `names`를 좁혀서 여러 번 부른다
 - `classify_faces`의 `method: "fit"` 면은 `residual`이 있다. free_form인데 `best_axis_fit.residual`이 작으면 `tolerance`를 그 값보다 크게 주고 다시 부른다

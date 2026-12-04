@@ -6,6 +6,8 @@ recompute 전후의 State·getStatusString()을 비교해서 "무엇이 고쳐�
 
 import time
 
+import FreeCAD
+
 from . import util
 
 
@@ -103,6 +105,18 @@ def tracked_recompute(doc=None, objects=None, force=False):
     }
     if gone:
         data["removed"] = gone
+    # 26.3의 실험 기능: 객체가 아니라 속성 단위로 의존성을 따라 필요한 것만 재계산한다(환경설정 General/FineGrainedRecompute,
+    # 기본 꺼짐). Params 변수 40개·상자 40개에서 변수 하나를 바꾸면 꺼짐 41개 → 켜짐 2개, 결과는 같다 [라이브 26.3.0].
+    # 1.1은 이 설정을 무시한다. 툴은 설정을 바꾸지 않고 알려 주기만 한다.
+    if util.freecad_version() >= (26, 3):
+        try:
+            fg = bool(FreeCAD.ParamGet("User parameter:BaseApp/Preferences/General").GetBool("FineGrainedRecompute", False))
+            data["fine_grained_recompute"] = fg
+            if not fg and not targets and count is not None and int(count) >= 20:
+                warnings.append(f"{int(count)}개를 재계산했습니다. FreeCAD 26.3의 실험 기능 '속성 단위 재계산'(환경설정 General의 FineGrainedRecompute)을 켜면 "
+                                "바뀐 값에 실제로 의존하는 객체만 재계산합니다. 실험 기능이라 켤지는 사용자가 정합니다.")
+        except Exception:  # noqa: BLE001
+            pass
 
     if new_errors:
         names = ", ".join(e["name"] for e in new_errors)

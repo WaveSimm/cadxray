@@ -608,6 +608,11 @@ STL/OBJ/PLY/3MF 메시를 **참고용 Mesh 객체**로 읽는다(변환하지 �
 ### 7.43 `get_mass_properties`의 `names`/`densities` (M16)
 - `names=[...]`: 부품별 부피·무게중심·(밀도가 있으면) 질량 표 `parts`, 합산 `volume`, `mass_g`, 질량 가중 `center_of_mass`(`center_of_mass_basis` mass/volume — 밀도가 빠진 부품이 있으면 부피 가중 + 경고), 합친 bbox, `stability`
 
+### 7.45 `get_mass_properties`의 재질 밀도 · `tracked_recompute`의 `fine_grained_recompute` (M21, 2026-12-05 추가)
+- `get_mass_properties`: 밀도 우선순위는 `densities[이름]` → `density` → **객체의 `ShapeMaterial` 밀도**(Link는 자기 재질이 없으면 대상의 재질) → 없음(부피만). 응답에 `density_source`: `"argument"` | `"material:<재질 이름>"`. `Default` 재질(새 객체의 자리 표시, 1e-09 kg/mm³)과 `Density`가 없는 카드는 재질로 치지 않는다. `names`에서 일부만 밀도가 있으면 없는 부품을 경고하고 무게중심은 부피 가중. 두 버전 공통 `[라이브 1.1.3·26.3.0]`
+- `tracked_recompute`: 26.3이면 `fine_grained_recompute`(환경설정 `BaseApp/Preferences/General/FineGrainedRecompute`의 값)를 준다. 꺼져 있고 전체 재계산이 20개 이상이면 켜면 줄어든다는 안내를 `warnings`에. **툴은 설정을 바꾸지 않는다**(실험 기능). 1.1에서는 키가 없다
+- 26.3의 Mass Properties 명령은 Python API가 없다(`Measure` 모듈에 `MeasureBase`·`Measurement`뿐, 문서 객체 타입도 없음) — 교차 검증은 하지 않았다
+
 ### 7.42 `trace_links` (M14)
 - 입력: `doc=None, max_depth=5, max_links=200, include_local=False`
 - 문서의 객체 중 `OutList`에 **다른 문서의 객체**가 있는 것(App::Link·LinkElement·Link 배열·LinkGroup·SubShapeBinder·Part 불리언·기타)과 `Link not restored` 상태(파일 없음)를 모은다. Link는 `LinkedObject`(직접 대상)·`getLinkedObject(True)`(최종 대상)·hops(Link의 Link 단수)·`ElementCount`(배열)를 적는다. 대상 문서로 내려가며(`max_depth`) 문서 사슬을 만들고, `getDependentDocuments()`에만 잡히는 문서(수식 참조)도 붙인다
@@ -799,10 +804,10 @@ FreeCAD 1.1은 CalculiX(ccx)·Gmsh를 동봉한다(bin/). FEM 워크벤치를 �
 1. 하지 않은 것: circular·path·point 패턴(26.3에서 만들어지기는 하나 인스턴스 배치 규칙을 확인하지 못했다), Revolution/Groove `ProjectAxis`(축을 스케치 로컬 구성선으로 주는 지금 방식에서는 쓸 일이 없다), Midplane 부착, Thickness Recto Verso
 2. **완료 기준**: `T20_a`(80×80×10 판) — polar 4 → 구멍 4개, linear spacing 10 × 3 → y −30/−20/−10, hole M6 → `M6x1.0`·지름 5 관통, 없는 규격은 후보와 함께 입력 오류·조각 없음. `T20_b`(40×30×10 + 구멍 + 챔퍼) — 26.3: defeature로 부피 12000 복원, start_offset 10 + length 5 → 18000, common(지름 20) → π·10²·15, polar suppressed [1] → 3개, groove start_angle Valid. 1.1: 다섯 옵션 모두 "26.3 이상" 오류에 아무것도 안 만들고 형상 그대로. 두 버전 테스트 전부 통과
 
-### M21 — 질량·재계산 (M20 이후, 2026-12-05 추가, 구현 전)
-1. `get_mass_properties`의 재질 연동, 26.3 Mass Properties 명령과 교차 검증(Python API가 있을 때만)
-2. 속성 단위 재계산(실험 기능)을 켰을 때 `tracked_recompute`의 결과·시간 비교
-3. 완료 기준은 착수할 때 정한다
+### M21 — 질량·재계산 (M20 이후, 2026-12-05 추가·완료)
+1. `get_mass_properties`가 재질 밀도를 읽는다, `tracked_recompute`가 속성 단위 재계산 상태를 알린다(7.45). 새 툴·새 인자 없음
+2. 하지 않은 것: 26.3 Mass Properties 명령과의 교차 검증(Python API 없음), 사용자 정의 기준 좌표계·임의 축 관성(26.3 GUI 기능)
+3. **완료 기준**: `T21`(10 mm 상자 = 1 cm³) — 재질 없으면 질량 없음, Steel-Generic 지정 → 질량 = 밀도(≈7.9 g)·`density_source: material:Steel-Generic`, `density` 인자가 우선, Link는 대상 재질, `names`에서 재질 없는 부품 경고, `densities`가 우선. 변수 25개·상자 25개에서 변수 하나 변경 → 26.3 꺼짐: 26개 이상 재계산 + 안내, 켜짐: 2개·값 동일·안내 없음, 1.1: 키 없음. 두 버전 테스트 전부 통과
 
 ---
 

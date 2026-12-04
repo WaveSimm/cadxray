@@ -85,6 +85,37 @@ def _stability(shape, com):
             "verdict": "unstable" if not inside else ("tippy" if tip < 10 else "stable")}
 
 
+_DEFAULT_MATERIAL_UUID = "7f9fd73b-50c9-41d8-b7b2-575a030c1eeb"
+
+
+def _material_density(obj):
+    """객체에 지정된 재질(ShapeMaterial)의 밀도 → (g/cm³, 재질 이름). 지정이 없거나 밀도가 없으면 None.
+
+    새 객체의 ShapeMaterial은 'Default'(밀도 1e-09 kg/mm³ 자리 표시)라 재질로 치지 않는다. 재질 카드에 Density가 없는
+    것(가공 조건 카드 등)은 getPhysicalValue가 None이다. Link는 자기 재질이 없으면 대상의 재질 [라이브 1.1.3·26.3.0, api-notes 22장]."""
+    cands = [obj]
+    try:
+        linked = obj.getLinkedObject(True)
+        if linked is not None and linked is not obj:
+            cands.append(linked)
+    except Exception:  # noqa: BLE001
+        pass
+    for o in cands:
+        try:
+            m = getattr(o, "ShapeMaterial", None)
+            if m is None or m.Name == "Default" or m.UUID == _DEFAULT_MATERIAL_UUID:
+                continue
+            q = m.getPhysicalValue("Density") if m.hasPhysicalProperty("Density") else None
+            if q is None:
+                continue
+            g = float(q.getValueAs("g/cm^3"))
+            if g > 0:
+                return round(g, 6), str(m.Name)
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
 def _assembly_mass(d, names, densities, density, stability, t0):
     """여러 객체의 부피·질량·무게중심 합산 (M16). densities={이름|라벨: g/cm³}, 없으면 density, 그것도 없으면 부피 가중."""
     import Part
@@ -110,11 +141,16 @@ def _assembly_mass(d, names, densities, density, stability, t0):
             dens = densities.get(obj.Name, densities.get(util.label(obj)))
         if dens is None and density is not None:
             dens = density
+        source = "argument" if dens is not None else None
+        if dens is None:
+            md = _material_density(obj)
+            if md:
+                dens, source = md[0], f"material:{md[1]}"
         rec = {"name": obj.Name, "label": util.label(obj), "volume_mm3": round(v, 3), "center_of_mass": util.round_vec(c)}
         if dens is not None:
             dens = float(dens)
             m = v / 1000.0 * dens
-            rec.update({"density_g_cm3": dens, "mass_g": round(m, 3)})
+            rec.update({"density_g_cm3": dens, "density_source": source, "mass_g": round(m, 3)})
             total_m += m
             com_m += c * m
         else:
@@ -125,7 +161,7 @@ def _assembly_mass(d, names, densities, density, stability, t0):
         parts.append(rec)
     use_mass = total_m > 0 and not missing_density
     com = (com_m * (1.0 / total_m)) if use_mass else (com_v * (1.0 / total_v) if total_v > 0 else Vec(0, 0, 0))
-    if missing_density and densities:
+    if missing_density and (densities or total_m > 0):
         warnings.append(f"밀도가 없는 부품 {', '.join(missing_density)} — 무게중심은 부피 가중으로 계산했습니다.")
     comp = Part.makeCompound(shapes)
     data = {"document": d.Name, "parts": parts, "count": len(parts), "volume_mm3": round(total_v, 3), "volume_cm3": round(total_v / 1000.0, 6),
@@ -214,11 +250,18 @@ def get_mass_properties(name=None, doc=None, density=None, stability=False, name
         try:
             density = float(density)
             data["density_g_cm3"] = density
+            data["density_source"] = "argument"
             data["mass_g"] = round(volume / 1000.0 * density, 4)
         except Exception:
             warnings.append("density는 숫자(g/cm³)여야 합니다. 질량은 생략했습니다.")
     else:
-        data["mass_hint"] = "density(g/cm³)를 주면 mass_g를 계산합니다. 예: 알루미늄 2.7, 강 7.85, ABS 1.04"
+        md = _material_density(obj)
+        if md:
+            data["density_g_cm3"] = md[0]
+            data["density_source"] = f"material:{md[1]}"
+            data["mass_g"] = round(volume / 1000.0 * md[0], 4)
+        else:
+            data["mass_hint"] = "density(g/cm³)를 주거나 FreeCAD에서 재질을 지정하면 mass_g를 계산합니다. 예: 알루미늄 2.7, 강 7.85, ABS 1.04"
 
     return util.envelope(data, warnings=warnings, t0=t0)
 
