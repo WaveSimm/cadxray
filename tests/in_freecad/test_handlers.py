@@ -44,6 +44,7 @@ for p in (os.path.join(ROOT, "addon"), os.path.join(ROOT, "tests", "fixtures")):
         sys.path.insert(0, p)
 
 import FreeCAD  # noqa: E402
+import Part  # noqa: E402
 
 import make_test_models as fx  # noqa: E402
 import freecad  # noqa: E402
@@ -870,6 +871,15 @@ def test_m19_multidoc_links():
     check("doc 생략 + 문서 여럿 → 활성 문서 경고", out["ok"] and out["data"]["document"] == "T14_asm" and any("doc을 지정하지" in w and "T14_asm" in w for w in out["warnings"]), str(out.get("warnings")))
     out = json.loads(rpc_server.call("get_document_graph", json.dumps({"doc": "T14_part", "max_objects": 1})))
     check("doc 지정 → 경고 없음", out["ok"] and not any("doc을 지정하지" in w for w in out["warnings"]), str(out.get("warnings")))
+
+    # doc 없이 부르면 새 문서를 만드는 툴(import_step)에는 "활성 문서에 적용" 경고를 붙이지 않는다
+    step_path = os.path.join(os.path.dirname(FreeCAD.getDocument("T14_part").FileName), "t19_box.step")
+    Part.makeBox(5, 5, 5).exportStep(step_path)
+    out = json.loads(rpc_server.call("import_step", json.dumps({"path": step_path})))
+    check("import_step(doc 생략) → 새 문서, 활성 문서 경고 없음", out["ok"] and out["data"]["document"] != "T14_asm" and not any("doc을 지정하지" in w for w in out["warnings"]), str((out.get("data", {}).get("document"), out.get("warnings"), out.get("error"))))
+    if out["ok"] and out["data"]["document"] in FreeCAD.listDocuments() and out["data"]["document"] != "T14_asm":
+        FreeCAD.closeDocument(out["data"]["document"])
+    FreeCAD.setActiveDocument("T14_asm")
 
     # 2) 읽기 전용 문서
     r = documents.list_documents()

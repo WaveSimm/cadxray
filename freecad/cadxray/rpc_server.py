@@ -92,7 +92,12 @@ def _run(fn, params):
         takes_doc = "doc" in inspect.signature(fn).parameters
     except (TypeError, ValueError):
         takes_doc = False
-    if takes_doc and not params.get("doc") and active and len(names) > 1 and isinstance(result, dict) and result.get("ok"):
+    # 실제로 쓴 문서가 활성 문서가 아니면(import_step은 doc 없이 부르면 새 문서를 만든다) 말하지 않는다
+    data = result.get("data") if isinstance(result, dict) else None
+    used = data.get("document") if isinstance(data, dict) else None
+    if isinstance(used, dict):
+        used = used.get("name")
+    if takes_doc and not params.get("doc") and active and len(names) > 1 and isinstance(result, dict) and result.get("ok") and used in (None, active):
         result.setdefault("warnings", []).append(
             f"doc을 지정하지 않아 활성 문서 '{active}'에 적용했습니다(열린 문서 {len(names)}개). 다른 문서면 doc으로 지정하세요.")
     return result

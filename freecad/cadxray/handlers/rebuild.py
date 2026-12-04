@@ -1394,7 +1394,7 @@ def _precheck_263(op, spec):
         _need_263("operation: common(공통 부분만 남기기)")
     if op == "pattern" and spec.get("suppressed"):
         _need_263("pattern의 suppressed(인스턴스 끄기)")
-    if op == "hole" and isinstance(spec.get("thread"), dict) and spec["thread"].get("cosmetic") is not None:
+    if op == "hole" and isinstance(spec.get("thread"), dict) and spec["thread"].get("cosmetic"):
         _need_263("thread.cosmetic(표시용 나사산)")
 
 
