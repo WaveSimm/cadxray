@@ -61,8 +61,8 @@ claude mcp add --scope user cadxray -- uv --directory "<이 폴더의 절대경�
 | OS | 애드온이 들어가는 Mod 폴더 |
 |---|---|
 | Windows | `%APPDATA%\FreeCAD\v26-3\Mod\` (1.1은 `v1-1`) |
-| macOS | `~/Library/Application Support/FreeCAD/v1-1/Mod/` |
-| Linux | `~/.local/share/FreeCAD/v1-1/Mod/` (Flatpak·snap은 `install --dest` 로 지정) |
+| macOS | `~/Library/Application Support/FreeCAD/v26-3/Mod/` (1.1은 `v1-1`) |
+| Linux | `~/.local/share/FreeCAD/v26-3/Mod/` (1.1은 `v1-1`. Flatpak·snap은 `install --dest` 로 지정) |
 
 이 프로젝트는 [theosib/FreeCAD-MCP-Server](https://github.com/theosib/FreeCAD-MCP-Server)의 진단 툴 설계와 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp)의 애드온 서버 패턴을 참고해 다시 만든 것입니다.
 
@@ -258,7 +258,7 @@ FreeCAD에서 모델을 열어 두고 Claude Code에 말로 시킵니다.
 FreeCAD가 꺼져 있거나 서버가 안 떴습니다. AI 응답의 `launch` 블록이 어느 쪽인지 알려 줍니다 — 꺼져 있으면 띄울지 물어 오고(허락하면 띄움), FreeCAD는 떠 있는데 포트가 닫혀 있으면 **CAD X-ray → Start Server**를 누르라고 합니다(Auto Start가 꺼져 있으면 켭니다). 터미널에서는 `cadxray doctor`(1장의 긴 명령)가 같은 판정을 보여 줍니다.
 
 **워크벤치 목록에 "CAD X-ray"가 없다**
-`doctor`의 1번 항목이 설치된 폴더와 버전을 보여 줍니다. 폴더가 실제 FreeCAD 버전(v1-0 / v1-1)과 맞는지 FreeCAD **도움말 → 정보**와 대조하고, 다르면 `install --dest "<맞는 Mod 폴더>"`.
+`doctor`의 1번 항목이 설치된 폴더와 버전을 보여 줍니다. 폴더가 실제 FreeCAD 버전(v1-1 / v26-3)과 맞는지 FreeCAD **도움말 → 정보**와 대조하고, 다르면 `install --dest "<맞는 Mod 폴더>"`.
 
 **"포트 9877을 열 수 없습니다"**
 이미 서버가 떠 있거나 다른 프로그램이 쓰고 있습니다. **Set Port…**로 바꾸고 `claude mcp add` 명령 끝에 `--port 9878`을 붙여 다시 등록합니다.
@@ -274,10 +274,11 @@ FreeCAD가 꺼져 있거나 서버가 안 떴습니다. AI 응답의 `launch` �
 
 ## 7. 테스트
 
-서버를 켤 필요 없이 FreeCAD 명령줄에서 핸들러를 직접 돌립니다 (109개, 1초):
+서버를 켤 필요 없이 FreeCAD 명령줄에서 핸들러를 직접 돌립니다 (304개, 약 15초 — 1.1과 26.3 각각, 동시에 돌리지 않습니다):
 
 ```
 "C:\Program Files\FreeCAD 1.1\bin\freecadcmd.exe" tests\in_freecad\test_handlers.py
+"C:\Program Files\FreeCAD 26.3\bin\freecadcmd.exe" tests\in_freecad\test_handlers.py
 ```
 
 macOS는 `/Applications/FreeCAD.app/Contents/MacOS/FreeCADCmd`, Linux는 `freecadcmd`. GUI가 없어 스크린샷 테스트는 SKIP됩니다. 테스트 모델(`tests/fixtures/make_test_models.py`)은 메모리에만 만들고 저장하지 않습니다.

@@ -45,7 +45,7 @@ cadxray doctor          # diagnose the install and the connection
 
 ## Requirements
 
-FreeCAD **1.0.x / 1.1.x** (verified on 1.1.3) on Windows, macOS or Linux. Python ≥ 3.10. The only dependency is `mcp`; the FreeCAD-side addon uses stdlib + PySide only and is bundled in this package.
+FreeCAD **1.1.x / 26.3.x** (verified on 1.1.3 and 26.3.0) on Windows, macOS or Linux. Python ≥ 3.10. The only dependency is `mcp`; the FreeCAD-side addon uses stdlib + PySide only and is bundled in this package.
 
 ## Learn it
 
