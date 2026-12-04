@@ -61,7 +61,7 @@ claude mcp add --scope user cadxray -- uv --directory "<이 폴더의 절대경�
 | OS | 애드온이 들어가는 Mod 폴더 |
 |---|---|
 | Windows | `%APPDATA%\FreeCAD\v26-3\Mod\` (1.1은 `v1-1`) |
-| macOS | `~/Library/Application Support/FreeCAD/v26-3/Mod/` (1.1은 `v1-1`) |
+| macOS | `~/Library/Application Support/FreeCAD/v26-3/Mod/` (1.1은 `v1-1`. 26.3 폴더 이름은 Windows에서만 확인) |
 | Linux | `~/.local/share/FreeCAD/v26-3/Mod/` (1.1은 `v1-1`. Flatpak·snap은 `install --dest` 로 지정) |
 
 이 프로젝트는 [theosib/FreeCAD-MCP-Server](https://github.com/theosib/FreeCAD-MCP-Server)의 진단 툴 설계와 [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp)의 애드온 서버 패턴을 참고해 다시 만든 것입니다.
@@ -181,10 +181,10 @@ FreeCAD에서 모델을 열어 두고 Claude Code에 말로 시킵니다.
 | `import_step` | STEP/IGES 가져오기 + 생긴 부품 요약 |
 | `find_holes` | 구멍 직경·중심·깊이·관통 여부, 카운터보어·카운터싱크·챔퍼·드릴 끝을 구멍에 붙여서, 같은 직경끼리 패턴·피치. 지름을 ISO 미터나사 표와 대조해 `thread_hint`(M3 탭 드릴 / M6 관통 …)를 **추정**으로 붙임 |
 | `check_interference` | 부품 쌍 최소 거리·간섭 부피. 기본은 문제 쌍만 담고, 바운딩박스가 떨어진 쌍은 계산 없이 건너뜀 |
-| `get_mass_properties` | 부피·표면적·무게중심·관성, 밀도를 주면 질량, `stability`로 접지·전도각, `names`+`densities`로 어셈블리 합산(M16) |
+| `get_mass_properties` | 부피·표면적·무게중심·관성, 밀도를 주면 질량(안 주면 지정된 재질의 밀도, `density_source`로 출처 표시), `stability`로 접지·전도각, `names`+`densities`로 어셈블리 합산(M16) |
 | `classify_faces` | **STEP → 파라메트릭 1단계.** 면마다 정체(평면/원통/원뿔/구/자유곡면). BSpline 면도 표본을 찍어 맞춰 보므로 "가짜 자유곡면"이 걸러짐. 주축·띠 높이(`levels`)·반지름 목록·재구성 판정(`verdict`) |
 | `section_profile` | 높이의 단면 윤곽을 스케치용 선분·호·원으로(스케치 로컬 2D). 구멍·카운터보어·챔퍼 자리는 3D에서 메운 뒤 잘라 바깥 윤곽만. BSpline 곡선도 직선·원으로 다시 판별 |
-| `build_features` | 스케치 + Pad/Pocket/Groove/Revolution/Fillet/Chamfer 목록을 Body에 **순서대로 쌓고 피처마다 검증**. `profile.section`이면 원본을 직접 트레이스해 좌표가 대화를 오가지 않음. Block·구성점 고정·구성선 축 규칙 내장, `params`는 Spreadsheet로 |
+| `build_features` | 스케치 + Pad/Pocket/Hole(나사 규격)/Groove/Revolution/Fillet/Chamfer/Pattern(직선·원형) 목록을 Body에 **순서대로 쌓고 피처마다 검증**. `profile.sketch`로 기존 스케치 재사용. 26.3 전용: `defeature`(면 지우기)·`start_offset`·`operation: common`·`suppressed`·표시용 나사산(1.1에서는 오류로 알림). `profile.section`이면 원본을 직접 트레이스해 좌표가 대화를 오가지 않음. Block·구성점 고정·구성선 축 규칙 내장, `params`는 Spreadsheet로 |
 | `compare_shapes` | 부피·면적·bbox 차 + 퍼지 차집합 조각의 bbox — **어디가 틀렸는지** 바로 짚음 |
 | `align_shapes` | 같은 부품의 두 인스턴스 사이 강체 변환(관성 주축 + 표면 점 검증). 재구성한 Body를 Link로 여러 자리에 놓을 때. 거울상이면 `mirrored` |
 | `make_drawing` | **2D 도면(M8)**: Body·Part·Link 그룹 → TechDraw 페이지(ISO 표제란, 자동 축척·배치, 정면/우측/평면/등각/상세) + 치수(모델 정점·실루엣·원 참조, 값은 모델에서 잼; 뷰 이름·다른 치수와 겹치면 자동으로 밀어냄) + 주석 + 표제란 → PDF/SVG. Link 27개 어셈블리 5뷰·치수 13개 87초 |
@@ -204,7 +204,7 @@ FreeCAD에서 모델을 열어 두고 Claude Code에 말로 시킵니다.
 | `run_analysis` | CalculiX 정적 해석 → 최대 von Mises 응력·위치, 최대 변위, 안전율(항복/최대), verdict, 3D 뷰에 응력 컬러맵. frequency면 모드별 고유진동수 |
 | `inspect_results` | 응력·변위 상위 절점과 면별 최대, 컬러맵 필드 전환 |
 | `suggest_reinforcement` | 안전율 미달이면 두께·필렛·리브·재질·하중 후보를 번호 목록으로(자동 적용 없음) |
-| `trace_links` | **어셈블리 Link 추적(M14)**: 다른 파일을 가리키는 Link·배열·바인더를 따라 문서 사슬, 깨진 링크(파일 없음), 연결 문서의 Invalid 객체를 한 번에 |
+| `trace_links` | **어셈블리 Link 추적(M14)**: 다른 파일을 가리키는 Link·배열·바인더를 따라 문서 사슬, 깨진 링크(파일 없음), 연결 문서의 Invalid 객체, 읽기 전용 문서를 한 번에. 26.3 Link 배열은 종류·실제 인스턴스 수 |
 
 `find_holes`는 오목 원통면의 호 각도(`arc_deg`)로 **구멍 / 필렛 / 슬롯 끝**을 구분하고(`kind`), 같은 축이라도 떨어져 있는 자리파기는 따로 셉니다. `patterns`는 직경·축 방향별로 묶입니다.
 

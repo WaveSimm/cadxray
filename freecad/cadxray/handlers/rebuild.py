@@ -1553,49 +1553,74 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
         name = spec.get("name") or f"{op.capitalize()}{idx + 1}"
         entry = {"op": op, "name": name}
         new_objs = []
+        prev_tip = body_obj.Tip
         try:
             _precheck_263(op, spec)
             if op in ("pad", "pocket", "groove", "revolution", "hole"):
-                if op == "hole" and "circles" not in (spec.get("profile") or {}):
-                    raise _BuildError("hole의 profile은 circles(구멍 중심들)여야 합니다.")
-                plane = _norm_plane(spec.get("plane"))
                 prof_spec = spec.get("profile")
-                if op == "hole":
-                    # 구멍 크기는 Hole 피처의 Diameter/나사 규격이 정한다. 스케치 원은 중심만 쓰므로 지름이 없으면 1로 그린다
-                    prof_spec = {"circles": [dict(c) if (c.get("radius") is not None or c.get("diameter") is not None) else dict(c, radius=0.5)
-                                             for c in prof_spec["circles"]]}
-                wires = _profile_wires(d, plane, prof_spec, warnings)
-                sk = _make_sketch(d, body_obj, "Sketch" + name, plane, spec.get("position"))
-                new_objs.append(sk)
-                if op in ("groove", "revolution"):
-                    import Sketcher
+                axis_sub = "Axis0"
+                if isinstance(prof_spec, dict) and prof_spec.get("sketch"):
+                    # 이미 있는 스케치를 그대로 쓴다(마스터 스케치 하나를 여러 피처가 공유). 새로 만들지 않고 지우지도 않는다
+                    sk, _ = util.find_object(d, str(prof_spec["sketch"]))
+                    if sk is None or sk.TypeId != "Sketcher::SketchObject":
+                        raise _BuildError(f"profile.sketch '{prof_spec['sketch']}'는 스케치가 아닙니다(없거나 다른 객체).")
+                    if sk not in body_obj.Group:
+                        raise _BuildError(f"스케치 '{sk.Name}'가 Body '{body_obj.Name}' 안에 없습니다. 같은 Body의 스케치만 쓸 수 있습니다.")
+                    if spec.get("plane") is not None or spec.get("position") is not None:
+                        warnings.append(f"'{name}': profile.sketch를 쓰면 plane/position은 무시합니다(스케치의 위치를 따른다). 높이를 달리하려면 start_offset(26.3).")
+                    if op in ("groove", "revolution"):
+                        ax = spec.get("axis") or {}
+                        if "x" in ax and abs(float(ax["x"])) < 1e-9:
+                            axis_sub = "V_Axis"
+                        elif "y" in ax and abs(float(ax["y"])) < 1e-9:
+                            axis_sub = "H_Axis"
+                        elif ax.get("construction_line") is not None:
+                            axis_sub = f"Axis{int(ax['construction_line'])}"
+                        else:
+                            raise _BuildError("기존 스케치로 groove/revolution을 할 때 axis는 {'x': 0}(스케치 세로축) / {'y': 0}(가로축) / {'construction_line': 0}(스케치의 n번째 구성선)입니다.")
+                    entry["sketch"] = sk.Name
+                    entry["sketch_reused"] = True
+                    entry.update(_sketch_report(sk))
+                else:
+                    if op == "hole" and "circles" not in (prof_spec or {}):
+                        raise _BuildError("hole의 profile은 circles(구멍 중심들) 또는 sketch(기존 스케치)여야 합니다.")
+                    plane = _norm_plane(spec.get("plane"))
+                    if op == "hole":
+                        # 구멍 크기는 Hole 피처의 Diameter/나사 규격이 정한다. 스케치 원은 중심만 쓰므로 지름이 없으면 1로 그린다
+                        prof_spec = {"circles": [dict(c) if (c.get("radius") is not None or c.get("diameter") is not None) else dict(c, radius=0.5)
+                                                 for c in prof_spec["circles"]]}
+                    wires = _profile_wires(d, plane, prof_spec, warnings)
+                    sk = _make_sketch(d, body_obj, "Sketch" + name, plane, spec.get("position"))
+                    new_objs.append(sk)
+                    if op in ("groove", "revolution"):
+                        import Sketcher
 
-                    ax = spec.get("axis") or {}
-                    xs = [p[0] for w in wires for el in w for p in (el.get("start"), el.get("end")) if p]
-                    ys = [p[1] for w in wires for el in w for p in (el.get("start"), el.get("end")) if p]
-                    if "x" in ax:
-                        x = float(ax["x"])
-                        lo, hi = (min(ys) - 5.0, max(ys) + 5.0) if ys else (-10.0, 10.0)
-                        line = Part.LineSegment(Vec(x, lo, 0), Vec(x, hi, 0))
-                    elif "y" in ax:
-                        y = float(ax["y"])
-                        lo, hi = (min(xs) - 5.0, max(xs) + 5.0) if xs else (-10.0, 10.0)
-                        line = Part.LineSegment(Vec(lo, y, 0), Vec(hi, y, 0))
-                    else:
-                        raise _BuildError("groove/revolution에는 axis {'x': v} 또는 {'y': v}(스케치 로컬 좌표)가 필요합니다.")
-                    gid = sk.addGeometry(line, True)  # 첫 구성선 → Axis0
-                    sk.addConstraint(Sketcher.Constraint("Block", gid))
-                named = []
-                for w in wires:
-                    named += _draw_wire(sk, w)
-                entry["sketch"] = sk.Name
-                entry["elements"] = sum(len(w) for w in wires)
-                entry["wires"] = len(wires)
-                if named:
-                    entry["named_constraints"] = named
-                d.recompute()
-                entry.update(_sketch_report(sk))
-                sk.Visibility = False
+                        ax = spec.get("axis") or {}
+                        xs = [p[0] for w in wires for el in w for p in (el.get("start"), el.get("end")) if p]
+                        ys = [p[1] for w in wires for el in w for p in (el.get("start"), el.get("end")) if p]
+                        if "x" in ax:
+                            x = float(ax["x"])
+                            lo, hi = (min(ys) - 5.0, max(ys) + 5.0) if ys else (-10.0, 10.0)
+                            line = Part.LineSegment(Vec(x, lo, 0), Vec(x, hi, 0))
+                        elif "y" in ax:
+                            y = float(ax["y"])
+                            lo, hi = (min(xs) - 5.0, max(xs) + 5.0) if xs else (-10.0, 10.0)
+                            line = Part.LineSegment(Vec(lo, y, 0), Vec(hi, y, 0))
+                        else:
+                            raise _BuildError("groove/revolution에는 axis {'x': v} 또는 {'y': v}(스케치 로컬 좌표)가 필요합니다.")
+                        gid = sk.addGeometry(line, True)  # 첫 구성선 → Axis0
+                        sk.addConstraint(Sketcher.Constraint("Block", gid))
+                    named = []
+                    for w in wires:
+                        named += _draw_wire(sk, w)
+                    entry["sketch"] = sk.Name
+                    entry["elements"] = sum(len(w) for w in wires)
+                    entry["wires"] = len(wires)
+                    if named:
+                        entry["named_constraints"] = named
+                    d.recompute()
+                    entry.update(_sketch_report(sk))
+                    sk.Visibility = False
 
                 if op in ("pad", "pocket"):
                     type_id = "PartDesign::Pad" if op == "pad" else "PartDesign::Pocket"
@@ -1666,7 +1691,7 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
                     f = _add_feature(d, body_obj, type_id, name, sk)
                     new_objs.append(f)
                     _num_or_expr(f, "Angle", spec.get("angle", 360.0))
-                    f.ReferenceAxis = (sk, ["Axis0"])
+                    f.ReferenceAxis = (sk, [axis_sub])
                     if spec.get("reversed"):
                         f.Reversed = True
                     if spec.get("start_angle") is not None:
@@ -1776,6 +1801,13 @@ def build_features(body=None, doc=None, features=None, params=None, create_body=
                     d.removeObject(o.Name)
                 except Exception:
                     pass
+            # 치운 피처가 Tip이었으면 Body 형상이 비어 버린다 → 이 피처 전의 Tip으로 되돌린다 [라이브 1.1.3·26.3.0]
+            try:
+                if new_objs and (body_obj.Tip is None or body_obj.Tip is not prev_tip):
+                    body_obj.Tip = prev_tip
+                d.recompute()
+            except Exception:
+                pass
             if stop_on_error:
                 stopped_at = name
                 break

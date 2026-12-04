@@ -406,6 +406,8 @@ def build_features(
              | {"elements": [...]} (section_profile 출력) | {"wires": [[...], ...]}
              | {"circles": [{"center": [y, z], "diameter": 3.4, "expr": "Params.hole_d", "name": "hole_d"}]}
              | {"polygon": [[x, y], ...]} | {"rect": {"center": [x, y], "width": w, "height": h}}
+             | {"sketch": "SketchBase"}  ← 같은 Body에 이미 있는 스케치를 그대로 쓴다(새로 안 만든다. plane/position 불필요).
+               프로파일이 같은 피처가 여럿이면 한 번만 그리고 이름으로 재사용한다 — 요청이 짧고 치수는 스케치 하나만 고치면 된다.
     pocket: "through": true 또는 "length"; "reversed": true 로 방향 반전(YZ 평면은 −X로 판다).
     groove/revolution: "axis": {"x": v} 또는 {"y": v} (스케치 로컬), "angle": 360. 프로파일은 축 한쪽에만.
 helix(나사·나선 홈, 축 Z): {"op":"helix","profile":{"polygon":[[r,z],...]},"axis_center":[cx,cy],"pitch":2,"height":10,"subtractive":true,"left_handed":false}.

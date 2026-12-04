@@ -1069,6 +1069,44 @@ def test_m21_mass_recompute():
     FreeCAD.closeDocument("T21")
 
 
+def test_m20b_sketch_reuse():
+    section("build_features — profile.sketch(기존 스케치 재사용)")
+    new = util.freecad_version() >= (26, 3)
+    if "T20_c" in FreeCAD.listDocuments():
+        FreeCAD.closeDocument("T20_c")
+    d = FreeCAD.newDocument("T20_c")
+    rect = {"rect": {"center": [0, 0], "width": 40, "height": 30}}
+    r = rebuild.build_features(body="B", doc="T20_c", features=[
+        {"op": "pad", "name": "Base", "plane": "XY", "position": 0, "profile": rect, "length": 10},
+        {"op": "pocket", "name": "Under", "profile": {"sketch": "SketchBase"}, "length": 2, "reversed": True},
+    ])
+    c = {x["name"]: x for x in r["data"]["created"]}
+    n_sk = len([o for o in d.Objects if o.TypeId == "Sketcher::SketchObject"])
+    check("같은 스케치로 Pad + Pocket: Valid, 스케치는 1개뿐", r["ok"] and r["data"]["stopped_at"] is None and c["Under"].get("sketch_reused") is True and c["Under"]["sketch"] == "SketchBase" and n_sk == 1, str((r["data"]["created"], n_sk)))
+    check("Pocket(reversed, 2) → 부피 12000 − 2400", abs(r["data"]["volume"] - 9600) < 1e-3, str(r["data"]["volume"]))
+    r = rebuild.build_features(body="B", doc="T20_c", features=[{"op": "pad", "name": "X", "profile": {"sketch": "NoSuch"}, "length": 1}])
+    check("없는 스케치 → 입력 오류", "스케치가 아닙니다" in r["data"]["created"][0]["status"], str(r["data"]["created"]))
+    r = rebuild.build_features(body="B", doc="T20_c", features=[{"op": "pad", "name": "Bad", "profile": {"sketch": "SketchBase"}}])
+    check("입력 오류(length 없음)여도 재사용 스케치는 지우지 않는다", r["data"]["stopped_at"] == "Bad" and d.getObject("SketchBase") is not None and d.getObject("Bad") is None, str(r["data"]["created"]))
+    d.recompute()
+    check("오류 뒤 Body 형상 그대로", abs(d.getObject("B").Shape.Volume - 9600) < 1e-3, str(d.getObject("B").Shape.Volume))
+    # 요청 크기: 프로파일을 매번 보낼 때와 스케치 이름만 보낼 때
+    poly = {"polygon": [[round(20 * math.cos(i * math.pi / 12), 3), round(15 * math.sin(i * math.pi / 12), 3)] for i in range(24)]}
+    a = len(json.dumps({"op": "pad", "name": "P", "plane": "XY", "position": 0, "profile": poly, "length": 5}))
+    b = len(json.dumps({"op": "pad", "name": "P", "profile": {"sketch": "SketchBase"}, "length": 5}))
+    print(f"  (요청 크기: 24각형 프로파일 {a} B → 스케치 재사용 {b} B)")
+    check("스케치 재사용 요청이 더 짧다", b < a / 3, str((a, b)))
+    if new:
+        r = rebuild.build_features(body="B", doc="T20_c", features=[
+            {"op": "pad", "name": "Top", "profile": {"sketch": "SketchBase"}, "length": 3, "start_offset": 10},
+            {"op": "revolution", "name": "Rev", "profile": {"sketch": "SketchBase"}, "axis": {"construction_line": 0}, "angle": 90},
+        ], stop_on_error=False)
+        c = {x["name"]: x for x in r["data"]["created"]}
+        check("26.3: 같은 스케치 + start_offset 10 → 위에 3 mm 더(부피 +3600)", c["Top"]["status"] == "Valid" and abs(c["Top"]["volume_after"] - 13200) < 1e-3, str(c["Top"]))
+        check("구성선 없는 스케치로 revolution → 실패 상태를 그대로 보고", c["Rev"]["status"] != "Valid", str(c["Rev"]))
+    FreeCAD.closeDocument("T20_c")
+
+
 def test_registry_and_cap():
     section("레지스트리 / 하드캡")
     expected = {
@@ -1292,6 +1330,7 @@ def main():
         ("link_tools", test_link_tools),
         ("m19_multidoc_links", test_m19_multidoc_links),
         ("m20_build_options", test_m20_build_options),
+        ("m20b_sketch_reuse", test_m20b_sketch_reuse),
         ("m21_mass_recompute", test_m21_mass_recompute),
         ("registry_and_cap", test_registry_and_cap),
     ):

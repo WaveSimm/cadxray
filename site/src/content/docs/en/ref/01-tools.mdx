@@ -12,7 +12,7 @@ The full list of what the AI calls behind the scenes. You do not need any of it 
 | Tool | What it does |
 |---|---|
 | `ping` | Confirms the connection and the FreeCAD version |
-| `list_documents` | Lists open documents |
+| `list_documents` | Lists open documents (including whether each is read-only) |
 | `get_document_graph` | Object tree, dependencies, problem objects. The starting point of any diagnosis |
 | `inspect_object` | Every property, expression and shape summary for one object |
 | `open_document` / `save_document` | Opens and saves FCStd (overwriting must be explicit) |
@@ -27,7 +27,7 @@ The full list of what the AI calls behind the scenes. You do not need any of it 
 | `suggest_sketch_fixes` | Constraint fix candidates (join endpoints, missing horizontal/vertical/equal, delete redundant or conflicting, dimensions). Effect and confidence measured on a copy. Never applied automatically |
 | `apply_sketch_fixes` | Applies only the chosen candidates, rolling back if things get worse. Refuses if the sketch changed meanwhile |
 | `analyze_shape` | Shape validity, volume, face and edge makeup |
-| `tracked_recompute` | Before-and-after comparison of a recompute — what got fixed, what newly broke |
+| `tracked_recompute` | Before-and-after comparison of a recompute — what got fixed, what newly broke. On 26.3 it also reports whether fine-grained recompute is on |
 | `get_screenshot` | 3D view PNG (iso, front, top and 9 more) |
 | `execute_code` | Runs Python inside FreeCAD (for edits). On the main thread, so it cannot be interrupted |
 
@@ -38,7 +38,7 @@ The full list of what the AI calls behind the scenes. You do not need any of it 
 | `import_step` | Imports STEP/IGES with a part summary |
 | `find_holes` | Hole diameter, centre, depth and through-ness; counterbores, countersinks and chamfers; patterns and pitch; ISO metric thread estimates |
 | `check_interference` | Minimum distance and interference volume per part pair (3,160 pairs across 80 parts in 6.5 seconds) |
-| `get_mass_properties` | Volume, surface area, centre of gravity, inertia; mass from density; ground contact and tipping angle; assembly totals |
+| `get_mass_properties` | Volume, surface area, centre of gravity, inertia; mass from density (or from the material assigned in FreeCAD when no density is given); ground contact and tipping angle; assembly totals |
 
 ## Redrawing (STEP and STL)
 
@@ -46,7 +46,7 @@ The full list of what the AI calls behind the scenes. You do not need any of it 
 |---|---|
 | `classify_faces` | Per-face identity (plane, cylinder, cone, sphere, free-form), main axis, band heights, radii, rebuild verdict |
 | `section_profile` | The section outline at a height, as sketch elements (lines, arcs, circles). Accepts meshes too |
-| `build_features` | Stacks sketches plus Pad/Pocket/Groove/Revolution/Fillet/Chamfer/Helix in order, verifying each feature. Dimensions go into the `Params` spreadsheet |
+| `build_features` | Stacks sketches plus Pad/Pocket/Hole (thread size)/Groove/Revolution/Fillet/Chamfer/Helix/Pattern (linear, polar) in order, verifying each feature. Dimensions go into the `Params` spreadsheet, and one sketch can be reused by several features. **26.3 only**: Defeature (remove faces), start offset, keep-common operation, suppressing pattern instances, cosmetic threads |
 | `compare_shapes` | Volume, area and bbox differences plus the locations of the difference fragments. Ray deviation for meshes |
 | `align_shapes` | The rigid transform between two instances of the same part (for Link placement). Detects mirror images |
 | `import_mesh` | Brings STL/OBJ/PLY/3MF in as a transparent reference mesh; checks closure and self-intersection |
@@ -76,6 +76,6 @@ The full list of what the AI calls behind the scenes. You do not need any of it 
 | `run_analysis` | Static solve → maximum stress and where, displacement, safety factor, colour map. Per-mode Hz for frequency |
 | `inspect_results` | Top stress and displacement nodes, per-face maxima, colour map switching |
 | `suggest_reinforcement` | Thickness, fillet, rib, material and load candidates when the safety factor falls short |
-| `trace_links` | The chain of Links pointing at other files, broken links, and errors in the linked documents |
+| `trace_links` | The chain of Links pointing at other files, broken links, errors in the linked documents, read-only documents. For 26.3 link arrays: the array type and the real instance count |
 
 Every response is size-capped JSON, so the conversation does not blow up on a model with hundreds of objects.

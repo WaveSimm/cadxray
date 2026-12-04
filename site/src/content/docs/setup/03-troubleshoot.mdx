@@ -21,7 +21,7 @@ FreeCAD 가 꺼져 있거나 서버가 안 떴습니다. AI 의 답이 어느 �
 
 ## 워크벤치 목록에 "CAD X-ray" 가 없다
 
-진단 명령의 1번 항목이 설치된 폴더와 버전을 보여 줍니다. 폴더(1.1 은 `v1-1`, 26.3 은 `v26-3`)가 FreeCAD 도움말 → 정보의 버전과 맞는지 대조합니다. 다르면 맞는 폴더로 다시 설치합니다.
+진단 명령의 1번 항목이 설치된 폴더와 버전을 보여 줍니다. 폴더(1.1 은 `v1-1`, 26.3 은 `v26-3`)가 FreeCAD 도움말 → 정보의 버전과 맞는지 대조합니다. 폴더마다 애드온 버전이 다르면 진단 명령이 알려 줍니다 — 설치 명령을 다시 실행하면 모든 버전 폴더에 새로 들어갑니다. 한 폴더만 지정하려면:
 
 ```powershell
 uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray install --dest "%APPDATA%\FreeCAD\v26-3\Mod"

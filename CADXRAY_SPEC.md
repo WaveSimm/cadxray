@@ -458,6 +458,8 @@ STEP 분석 워크플로(CLAUDE.md에 추가): `import_step` → `get_document_g
   - `defeature`(26.3): `faces: ["Face7", ...]` 또는 필터 `{"surface": "Cylinder" | [...], "radius", "radius_tol", "radius_min/max", "center": [x|null, y|null, z|null](면 무게중심), "area", "bbox"}` — 직전 피처(Tip)의 면에서 고른다. `PartDesign::Defeaturing`, `Base=(tip, faces)`
   - `start_offset`(26.3, pad·pocket·hole): `StartType="Offset"` + `StartOffset`. 오프셋은 피처 방향을 따른다(`reversed`면 반대쪽). `start_angle`(26.3, groove·revolution): 같은 속성의 각도판
   - `operation: "common"`(26.3, pocket·groove·hole·subtractive helix): `Operation="Common"` — 깎지 않고 겹친 부분만 남긴다
+  - `profile: {"sketch": "SketchBase"}`(양쪽 버전, 2026-12-05): 같은 Body에 있는 기존 스케치를 Profile로 쓴다. 스케치를 만들지 않고 `plane`/`position`은 무시(경고). 응답 `sketch_reused: true`. groove/revolution의 축은 `{"x": 0}`(V_Axis) / `{"y": 0}`(H_Axis) / `{"construction_line": n}`(AxisN). 입력 오류로 중단해도 재사용 스케치는 지우지 않는다. 24각형 프로파일 기준 요청 498 B → 76 B
+  - 입력 오류로 만들다 만 피처를 치울 때 `Body.Tip`을 그 피처 전의 Tip으로 되돌린다(안 그러면 Body 형상이 비어 "shape is invalid")
   - 26.3 전용 옵션은 1.1에서 **피처를 만들기 전에** "FreeCAD 26.3 이상에서만 됩니다" 입력 오류로 끝낸다. 26.3의 circular·path·point 패턴은 넣지 않았다(인스턴스 배치 규칙을 확인하지 못함) — `kind`에 주면 안내 오류
 - 이 툴은 문서를 저장하지 않는다. 만든 스케치는 `Visibility=False`.
 

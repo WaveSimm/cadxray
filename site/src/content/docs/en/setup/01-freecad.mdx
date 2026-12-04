@@ -20,7 +20,7 @@ cadxray supports **FreeCAD 1.1.x and 26.3.x** (verified on 1.1.3 and 26.3.0). Bo
 | Linux | `~/.local/share/FreeCAD/v26-3/Mod/` (`v1-1` for 1.1) |
 
 :::caution[1.1 and 26.3 use different folders]
-1.1 uses `v1-1`, 26.3 uses `v26-3`. If both versions are installed, the addon can land in the wrong one. The diagnostic command on the next page tells you which folder it went into.
+1.1 uses `v1-1`, 26.3 uses `v26-3` (names confirmed on Windows; macOS and Linux appear to follow the same rule but were not checked). If both versions are installed, the install command puts the addon into **both folders**. FreeCAD 26.3 copies the 1.1 Mod folder on first launch, so an old copy of the addon from your 1.1 days may be sitting in the 26.3 folder — run the install command once more after installing 26.3. The diagnostic command on the next page shows the version in each folder.
 :::
 
 ## The terminal

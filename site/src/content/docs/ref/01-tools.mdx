@@ -12,7 +12,7 @@ AI 가 뒤에서 부르는 기능의 전체 목록입니다. 몰라도 쓰는 �
 | 툴 | 하는 일 |
 |---|---|
 | `ping` | 연결·FreeCAD 버전 확인 |
-| `list_documents` | 열린 문서 목록 |
+| `list_documents` | 열린 문서 목록(읽기 전용 여부 포함) |
 | `get_document_graph` | 객체 트리·의존관계·문제 객체. 진단의 시작점 |
 | `inspect_object` | 객체 하나의 모든 프로퍼티·수식·형상 요약 |
 | `open_document` / `save_document` | FCStd 열기·저장(덮어쓰기는 명시 필요) |
@@ -27,7 +27,7 @@ AI 가 뒤에서 부르는 기능의 전체 목록입니다. 몰라도 쓰는 �
 | `suggest_sketch_fixes` | 제약 수정 후보(끝점 잇기, 빠진 수평·수직·같음, 중복·충돌 삭제, 치수). 사본에서 효과·확신도. 자동 적용 없음 |
 | `apply_sketch_fixes` | 고른 후보만 적용, 나빠지면 되돌림. 그사이 스케치가 바뀌었으면 거부 |
 | `analyze_shape` | 형상 유효성·부피·면/모서리 구성 |
-| `tracked_recompute` | 재계산 전후 비교 — 고쳐진 것 / 새로 깨진 것 |
+| `tracked_recompute` | 재계산 전후 비교 — 고쳐진 것 / 새로 깨진 것. 26.3 이면 «속성 단위 재계산»이 켜져 있는지도 알려 줌 |
 | `get_screenshot` | 3D 뷰 PNG(iso, front, top 등 12가지) |
 | `execute_code` | FreeCAD 안에서 Python 실행(수정용). 메인 스레드라 중단 불가 |
 
@@ -38,7 +38,7 @@ AI 가 뒤에서 부르는 기능의 전체 목록입니다. 몰라도 쓰는 �
 | `import_step` | STEP/IGES 가져오기 + 부품 요약 |
 | `find_holes` | 구멍 직경·중심·깊이·관통 여부, 카운터보어·카운터싱크·챔퍼, 패턴·피치, ISO 미터나사 추정 |
 | `check_interference` | 부품 쌍 최소 거리·간섭 부피(80부품 3,160쌍 6.5초) |
-| `get_mass_properties` | 부피·표면적·무게중심·관성, 밀도→질량, 접지·전도각, 어셈블리 합산 |
+| `get_mass_properties` | 부피·표면적·무게중심·관성, 밀도→질량(밀도를 안 주면 FreeCAD 에 지정한 재질의 밀도), 접지·전도각, 어셈블리 합산 |
 
 ## 다시 그리기(STEP·STL)
 
@@ -46,7 +46,7 @@ AI 가 뒤에서 부르는 기능의 전체 목록입니다. 몰라도 쓰는 �
 |---|---|
 | `classify_faces` | 면마다 정체(평면/원통/원뿔/구/자유곡면), 주축, 띠 높이, 반지름, 재구성 판정 |
 | `section_profile` | 높이의 단면 윤곽을 스케치 요소(선분·호·원)로. 메시도 받음 |
-| `build_features` | 스케치 + Pad/Pocket/Groove/Revolution/Fillet/Chamfer/Helix 를 순서대로 쌓고 피처마다 검증. 치수는 Spreadsheet `Params` |
+| `build_features` | 스케치 + Pad/Pocket/Hole(나사 규격)/Groove/Revolution/Fillet/Chamfer/Helix/Pattern(직선·원형 반복) 을 순서대로 쌓고 피처마다 검증. 치수는 Spreadsheet `Params`, 같은 스케치를 여러 피처가 재사용 가능. **26.3 전용**: 면 지우기(Defeature), 시작 오프셋, 공통 부분만 남기기, 반복 인스턴스 끄기, 표시용 나사산 |
 | `compare_shapes` | 부피·면적·bbox 차 + 차집합 조각의 위치. 메시는 광선 편차 |
 | `align_shapes` | 같은 부품 두 인스턴스 사이 강체 변환(Link 배치용). 거울상 감지 |
 | `import_mesh` | STL/OBJ/PLY/3MF 를 참고 메시로(투명), 닫힘·자기교차 검사 |
@@ -76,6 +76,6 @@ AI 가 뒤에서 부르는 기능의 전체 목록입니다. 몰라도 쓰는 �
 | `run_analysis` | 정적 해석 → 최대 응력·위치, 변위, 안전율, 컬러맵. frequency 면 모드별 Hz |
 | `inspect_results` | 응력·변위 상위 절점, 면별 최대, 컬러맵 전환 |
 | `suggest_reinforcement` | 안전율 미달 시 두께·필렛·리브·재질·하중 후보 |
-| `trace_links` | 다른 파일을 가리키는 Link 사슬, 깨진 링크, 연결 문서의 오류 |
+| `trace_links` | 다른 파일을 가리키는 Link 사슬, 깨진 링크, 연결 문서의 오류, 읽기 전용 문서. 26.3 의 Link 배열은 종류와 실제 인스턴스 수까지 |
 
 모든 응답은 크기 제한이 있는 JSON 이라 수백 객체 모델에서도 대화가 터지지 않습니다.

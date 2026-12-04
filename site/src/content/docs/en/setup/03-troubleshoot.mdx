@@ -21,7 +21,7 @@ FreeCAD is closed, or the server did not start. The AI's answer tells you which.
 
 ## "CAD X-ray" is missing from the workbench list
 
-Item 1 of the diagnostic output shows the folder it installed into and the version. Check that the folder (`v1-1` for 1.1, `v26-3` for 26.3) matches the version in FreeCAD's Help → About. If they differ, reinstall into the right folder.
+Item 1 of the diagnostic output shows the folder it installed into and the version. Check that the folder (`v1-1` for 1.1, `v26-3` for 26.3) matches the version in FreeCAD's Help → About. If the folders hold different addon versions the diagnostic says so — rerun the install command and it installs into every version folder. To target one folder only:
 
 ```powershell
 uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray install --dest "%APPDATA%\FreeCAD\v26-3\Mod"
