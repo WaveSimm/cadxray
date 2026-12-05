@@ -136,6 +136,44 @@ def call_raw(tool: str, params: dict | None = None, timeout: float = DEFAULT_TIM
         return {"ok": False, "error": f"응답 파싱 실패: {e}", "raw": str(raw)[:2000]}
 
 
+def _vtuple(v) -> tuple[int, ...]:
+    out = []
+    for part in str(v or "").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(int(digits) if digits else 0)
+    return tuple(out)
+
+
+def version_note(addon_version, bridge_version=None) -> str | None:
+    """브릿지와 애드온 버전이 다르면 무엇이 옛 것이고 어떻게 맞추는지 한 문장. 같으면 None.
+
+    둘은 따로 갱신된다: 애드온은 FreeCAD Mod 폴더에 복사된 파일(설치 명령을 다시 실행해야 바뀜),
+    브릿지는 AI 툴이 uvx로 받아 실행하는 쪽(받아 둔 사본을 계속 쓸 수 있음)."""
+    from . import __version__
+
+    bridge_version = bridge_version or __version__
+    if not addon_version or _vtuple(addon_version) == _vtuple(bridge_version):
+        return None
+    if _vtuple(addon_version) < _vtuple(bridge_version):
+        return (f"FreeCAD 쪽 애드온({addon_version})이 브릿지({bridge_version})보다 옛 버전입니다. 새 기능을 부르면 '알 수 없는 op' 같은 오류가 날 수 있습니다. "
+                "터미널에서 설치 명령(cadxray install)을 다시 실행하고 FreeCAD를 재시작하세요.")
+    return (f"브릿지({bridge_version})가 FreeCAD 쪽 애드온({addon_version})보다 옛 버전입니다. 동작은 하지만 AI가 새 옵션을 모릅니다. "
+            "터미널에서 `uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray doctor` 를 한 번 실행한 뒤 AI 툴에서 cadxray를 다시 연결하세요.")
+
+
+def annotate_versions(result: dict) -> dict:
+    """ping 응답에 bridge_version을 넣고, 애드온과 다르면 warnings에 알린다."""
+    from . import __version__
+
+    data = result.get("data") if isinstance(result, dict) else None
+    if result.get("ok") and isinstance(data, dict):
+        data["bridge_version"] = __version__
+        note = version_note(data.get("addon_version"))
+        if note:
+            result.setdefault("warnings", []).append(note)
+    return result
+
+
 def call(tool: str, params: dict | None = None, timeout: float = DEFAULT_TIMEOUT) -> str:
     """MCP 툴이 그대로 반환할 JSON 문자열."""
     return json.dumps(call_raw(tool, params, timeout), ensure_ascii=False, indent=2)

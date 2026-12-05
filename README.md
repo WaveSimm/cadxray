@@ -49,6 +49,12 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray d
 ```
 애드온 설치 여부 · FreeCAD 서버 연결 · 버전 불일치를 한글로 알려 줍니다.
 
+**업데이트** — 애드온과 브릿지는 따로 갱신됩니다. 새 버전이 나왔거나 FreeCAD를 새 버전(26.3 등)으로 올렸으면:
+```bash
+uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray install
+```
+그다음 FreeCAD를 껐다 켜고 AI 툴에서 cadxray를 다시 연결합니다(Claude Code는 `/mcp` → Reconnect). 두 쪽의 버전이 다르면 `ping` 응답과 `doctor`가 어느 쪽이 옛 것인지 알려 줍니다(0.14.1부터).
+
 **개발자 설치** (저장소를 직접 고치면서 쓸 때):
 ```bash
 git clone https://github.com/WaveSimm/cadxray.git && cd cadxray/bridge

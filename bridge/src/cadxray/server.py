@@ -20,8 +20,10 @@ def ping() -> str:
     """FreeCAD 연결과 버전을 확인한다. 다른 툴을 쓰기 전에 가장 먼저 호출한다.
 
     응답의 freecad_version(1.1.x / 26.3.x)에 따라 쓸 수 있는 API가 달라진다.
+    warnings에 "애드온이 … 옛 버전" / "브릿지가 … 옛 버전"이 있으면 사용자에게 그대로 전하고 맞추는 방법(설치 명령 재실행 등)을 안내한다.
     """
-    return client.call("ping", timeout=15)
+    # 브릿지와 애드온은 따로 갱신된다 — 버전이 다르면 여기서 알려 준다(warnings)
+    return json.dumps(client.annotate_versions(client.call_raw("ping", timeout=15)), ensure_ascii=False, indent=2)
 
 
 @mcp.tool()

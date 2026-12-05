@@ -32,3 +32,9 @@ site/.astro/
 
 # 패키지 빌드 산출물 (PyPI 업로드용, 커밋하지 않는다)
 bridge/dist/
+
+# 실습 11 원본(표제란이 있는 도면)·사내 포털용 묶음·해석 결과 포함 대용량 — 공개 저장소에 올리지 않는다
+# (공개본은 흐림 처리한 practice/11-pressure-port-drawing-blurred.pdf, 대용량은 릴리스 practice-files-v2)
+practice/11-pressure-port-drawing.pdf
+practice/11-pressure-port-handover.zip
+practice/11-pressure_port-done.FCStd
