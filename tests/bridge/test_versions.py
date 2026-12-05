@@ -43,12 +43,41 @@ class VersionNote(unittest.TestCase):
         note = client.version_note("0.12.1", "0.14.1")
         self.assertIn("애드온(0.12.1)", note)
         self.assertIn("cadxray install", note)
-        self.assertIn("재시작", note)
+        self.assertIn("껐다 켠다", note)
+
+    def test_new_files_already_installed_means_only_restart(self):
+        info = client.update_info("0.14.0", "0.14.2", installed_version="0.14.2")
+        self.assertIsNone(info["command"])
+        self.assertEqual(len(info["steps"]), 1)
+        self.assertIn("껐다 켠다", info["steps"][0])
+        note = client.version_note("0.14.0", "0.14.2", installed_version="0.14.2")
+        self.assertNotIn("cadxray install", note)
+        self.assertEqual(client.update_info("0.14.0", "0.14.2", installed_version="0.14.0")["command"].split()[-1], "install")
 
     def test_old_bridge_says_refresh(self):
         note = client.version_note("0.14.1", "0.13.0")
         self.assertIn("브릿지(0.13.0)", note)
         self.assertIn("--refresh", note)
+
+    def test_notice_carries_command_steps_and_link(self):
+        for addon, bridge, side, cmd in (("0.12.1", "0.14.2", "addon", "cadxray install"), ("0.14.2", "0.13.0", "bridge", "cadxray doctor")):
+            info = client.update_info(addon, bridge)
+            self.assertEqual(info["outdated"], side)
+            self.assertTrue(info["command"].startswith("uvx --refresh --from git+https://github.com/WaveSimm/cadxray") and info["command"].endswith(cmd), info["command"])
+            self.assertEqual(len(info["steps"]), 2)
+            self.assertTrue(info["guide"].startswith("https://wavesimm.github.io/cadxray/setup/02-cadxray/"))
+            note = client.version_note(addon, bridge)
+            self.assertIn("업데이트 방법: ①", note)
+            self.assertIn(info["command"], note)
+            self.assertIn(info["guide"], note)
+        self.assertIsNone(client.update_info("0.14.2", "0.14.2"))
+
+    def test_ping_gets_structured_update_block(self):
+        r = client.annotate_versions({"ok": True, "data": {"addon_version": "0.12.1"}, "warnings": []})
+        self.assertEqual(r["data"]["update"]["outdated"], "addon")
+        self.assertIn("command", r["data"]["update"])
+        r = client.annotate_versions({"ok": True, "data": {"addon_version": cadxray.__version__}, "warnings": []})
+        self.assertNotIn("update", r["data"])
 
     def test_numeric_compare_not_string_compare(self):
         self.assertIn("애드온(0.9.0)", client.version_note("0.9.0", "0.14.1"))      # 문자열 비교면 "0.9" > "0.14"

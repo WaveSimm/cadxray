@@ -53,8 +53,13 @@ def _vtuple(v):
     return tuple(out)
 
 
+UPDATE_GUIDE = "https://wavesimm.github.io/cadxray/setup/02-cadxray/#업데이트"
+_BRIDGE_UPDATE_COMMAND = "uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray doctor"
+
+
 def _bridge_note(tool_name):
-    """이 요청을 보낸 브릿지가 애드온보다 옛 버전이면 안내 한 문장, 아니면 None. 프로세스 안에서 직접 부른 호출에는 붙이지 않는다."""
+    """이 요청을 보낸 브릿지가 애드온보다 옛 버전이면 안내(무엇이 옛 것인지 → 방법 → 링크), 아니면 None.
+    프로세스 안에서 직접 부른 호출에는 붙이지 않는다."""
     global _last_bridge_note
     if not getattr(_ctx, "http", False):
         return None
@@ -68,8 +73,9 @@ def _bridge_note(tool_name):
     _last_bridge_note = now
     seen = f"{bridge}" if bridge else "0.14.1 이하, 버전을 알리지 않음"
     return (f"이 요청을 보낸 브릿지({seen})가 FreeCAD 쪽 애드온({addon})보다 옛 버전입니다 — 업데이트할 수 있습니다. 지금도 동작하지만 AI가 새 옵션을 모릅니다. "
-            "터미널에서 `uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray doctor` 를 한 번 실행한 뒤 "
-            "AI 툴에서 cadxray를 다시 연결하세요.")
+            f"업데이트 방법: ① 터미널에서 실행: {_BRIDGE_UPDATE_COMMAND}. "
+            "② AI 툴에서 cadxray를 다시 연결한다(Claude Code: /mcp → Reconnect, 또는 AI 툴을 껐다 켠다). "
+            f"자세히: {UPDATE_GUIDE}")
 
 
 # 툴별 메인 스레드 대기 시간(초). 없으면 기본값.

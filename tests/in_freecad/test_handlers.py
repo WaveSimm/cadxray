@@ -1117,7 +1117,8 @@ def test_old_bridge_notice():
         check("프로세스 안 직접 호출 → 안내 없음", rpc_server._bridge_note("ping") is None)
         ctx.http, ctx.bridge = True, None
         n = rpc_server._bridge_note("ping")
-        check("헤더 없는 요청(0.14.1 이하 브릿지) → 업데이트 안내", bool(n) and "업데이트할 수 있습니다" in n and "0.14.1 이하" in n and addon in n and "--refresh" in n, str(n))
+        check("헤더 없는 요청(0.14.1 이하 브릿지) → 업데이트 안내", bool(n) and "업데이트할 수 있습니다" in n and "0.14.1 이하" in n and addon in n and "업데이트 방법: ①" in n and "uvx --refresh" in n and "cadxray doctor" in n
+              and "② AI 툴에서" in n and rpc_server.UPDATE_GUIDE in n, str(n))
         ctx.bridge = "0.1.0"
         n = rpc_server._bridge_note("ping")
         check("더 낮은 버전 → 그 버전을 말한다", bool(n) and "브릿지(0.1.0)" in n, str(n))

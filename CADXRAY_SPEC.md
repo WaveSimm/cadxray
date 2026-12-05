@@ -619,6 +619,7 @@ STL/OBJ/PLY/3MF 메시를 **참고용 Mesh 객체**로 읽는다(변환하지 �
 브릿지와 애드온은 따로 갱신된다(애드온은 Mod 폴더에 복사된 파일, 브릿지는 AI 툴이 uvx로 받아 실행). 어긋나면 **새 쪽이** 알린다. 새 툴 없음.
 - 브릿지 → `ping` 응답에 `bridge_version`을 넣고, 애드온과 다르면 `warnings`에 어느 쪽이 옛 것인지와 맞추는 법(`client.version_note`). `doctor`도 같은 문장
 - 애드온 → 브릿지는 요청마다 HTTP 헤더 `X-Cadxray-Bridge: <버전>`을 보낸다(0.14.2부터, `_TimeoutTransport`). 애드온의 `rpc_server._Handler`가 헤더를 읽어, 없거나(0.14.1 이하) 애드온보다 낮으면 응답 `warnings`에 "브릿지를 업데이트할 수 있습니다"를 붙인다. `ping`에는 매번, 다른 툴에는 10분에 한 번. 프로세스 안 직접 호출(`rpc_server.call`)에는 붙이지 않는다
+- 안내는 **방법까지** 담는다: 무엇이 옛 것인지 → 번호 붙은 방법(복사할 수 있는 터미널 명령 포함) → 안내 링크(`https://wavesimm.github.io/cadxray/setup/02-cadxray/#업데이트`). `ping`에는 같은 내용이 `data.update: {"outdated": "addon"|"bridge", "addon_version", "bridge_version", "command", "steps": [...], "guide"}`로도 온다. 애드온이 옛 것인데 새 파일이 이미 Mod 폴더에 있으면(FreeCAD를 재시작하지 않은 것) `command`는 null이고 방법은 "FreeCAD를 껐다 켠다" 하나다. AI는 명령을 대신 실행하지 않고 사용자에게 보여 준다
 - RPC 메서드 서명(`call(tool_name, params_json)`)은 그대로다. 옛 애드온은 헤더를 무시하고 옛 브릿지는 헤더를 안 보낼 뿐이라 어떤 조합도 깨지지 않는다. 둘 다 0.14.0 이하면 아무도 알리지 못한다
 - 버전 문자열은 여섯 곳(`bridge/src/cadxray/__init__.py`·`bridge/pyproject.toml`·`package.xml`·`server.json` 2곳·`freecad/cadxray/__init__.py`·`handlers/util.py`) — `tests/bridge/test_versions.py`가 일치를 본다
 

@@ -293,10 +293,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if r.get("ok"):
             d = r["data"]
             _ok(f"FreeCAD {d.get('freecad_version')}  GUI={d.get('gui')}  애드온 {d.get('addon_version')}  열린 문서 {d.get('documents')}개")
-            note = client.version_note(d.get("addon_version"))
-            if note:
+            mine0 = _addon_for_version(found, d.get("freecad_version"))
+            info = client.update_info(d.get("addon_version"), installed_version=mine0[1] if mine0 else None)
+            if info:
                 problems += 1
-                _bad(note)
+                which = "FreeCAD 쪽 애드온이" if info["outdated"] == "addon" else "브릿지가"
+                _bad(f"{which} 옛 버전입니다 (애드온 {info['addon_version']}, 브릿지 {info['bridge_version']}). 업데이트 방법:")
+                for i, step in enumerate(info["steps"], 1):
+                    print(f"       {i}. {step}")
+                print(f"       자세히: {info['guide']}")
             mine = _addon_for_version(found, d.get("freecad_version"))
             if mine and d.get("addon_version") and mine[1] and d["addon_version"] != mine[1]:
                 _bad(f"실행 중인 애드온({d['addon_version']})과 설치된 파일({mine[1]}, {mine[0]})의 버전이 다릅니다.", "FreeCAD를 재시작하세요.")
