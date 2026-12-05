@@ -37,4 +37,5 @@ bridge/dist/
 # (공개본은 흐림 처리한 practice/11-pressure-port-drawing-blurred.pdf, 대용량은 릴리스 practice-files-v2)
 practice/11-pressure-port-drawing.pdf
 practice/11-pressure-port-handover.zip
+practice/*handover*.zip
 practice/11-pressure_port-done.FCStd
