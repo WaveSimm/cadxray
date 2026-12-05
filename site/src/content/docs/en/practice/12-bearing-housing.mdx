@@ -1,0 +1,178 @@
+---
+title: "Exercise 12. Build and edit a bearing housing with the FreeCAD 26.3 features"
+description: Use what is new in FreeCAD 26.3 (keep-common operation, start offset, cosmetic threads, defeaturing) to build a flanged bearing housing in one go, edit it by changing values only, and remove tapped holes and a keyway from the same part received as STEP.
+sidebar:
+  order: 12
+---
+
+import { Image } from 'astro:assets';
+import img0 from '../../../../assets/practice/12-bearing-housing-final.png';
+import img1 from '../../../../assets/practice/12-bearing-housing-defeatured.png';
+
+| Item | Details |
+|---|---|
+| Input files | None (you start by talking. The STEP for part 2 is exported from what you build in part 1) |
+| Version needed | **FreeCAD 26.3** (on 1.1 some steps stop with «only on 26.3 or later») |
+| Time | 5 minutes (build 1 s, edit 0.3 s, defeature 0.3 s) |
+| Result | A housing Body with 12 features (Params sheet, aluminium material) and a Body made from the STEP part with the taps and keyway removed |
+| What you learn | How to ask for the 26.3 features in words; that features made with patterns can be edited by changing a count; that assigning a material gives you the weight directly; how to remove holes and slots from a history-free STEP with defeaturing |
+
+FreeCAD 26.3 does not so much let you build shapes you could not build before as let you build the same shape with less work and edit it more easily. This exercise shows that difference on one part. In part 1 you build the housing from scratch and edit it by changing values. In part 2 you export the same part to STEP, import it back as a «vendor part with no history», and remove the taps and the keyway you no longer want.
+
+## Original and finished
+
+<div class="file-pair">
+  <figure>
+    <Image src={img0} alt="Finished: flanged bearing housing" />
+    <figcaption><b>Part 1, finished</b> Flange with two flats, 5 cooling fins, 8 mounting holes, 3 M4 taps, bore with a keyway. 12 features, 249 g in aluminium</figcaption>
+  </figure>
+  <figure>
+    <Image src={img1} alt="Finished: STEP part with the taps and keyway removed" />
+    <figcaption><b>Part 2, finished</b> The same part imported from STEP with the 3 M4 taps and the keyway removed. The bore chamfer is untouched</figcaption>
+  </figure>
+</div>
+
+| Kind | File | Description | Size |
+|---|---|---|---|
+| Finished | [12-bearing-housing.FCStd](https://github.com/WaveSimm/cadxray/releases/download/practice-files-v3/12-bearing-housing.FCStd) | Part 1: the housing (edited to 8 holes and 5 fins) | 111 KB |
+| Original | [12-bearing-housing.step](https://github.com/WaveSimm/cadxray/releases/download/practice-files-v3/12-bearing-housing.step) | Part 2 input: part 1 exported to STEP | 57 KB |
+| Finished | [12-bearing-housing-defeatured.FCStd](https://github.com/WaveSimm/cadxray/releases/download/practice-files-v3/12-bearing-housing-defeatured.FCStd) | Part 2: the Body with taps and keyway removed | 58 KB |
+
+:::tip[The finished files are real]
+They were produced by running this page's steps on FreeCAD 26.3.0, and the images are actual screen captures from the FreeCAD 26.3.0 GUI (isometric, white background). The same procedure is also available as a script: [examples/bearing_housing_with_26_3.py](https://github.com/WaveSimm/cadxray/blob/master/examples/bearing_housing_with_26_3.py). The part 1 image is darker because the aluminium material was assigned and the part took the material's colour.
+:::
+
+## Before you start
+
+1. Launch **FreeCAD 26.3** and confirm `[CAD X-ray] 서버 시작` in the Report view. If both 1.1 and 26.3 are installed, launch 26.3.
+2. Open your AI tool.
+3. You do not need to open a document first.
+
+## Steps
+
+### 1. Build the housing
+
+```text title="Say this"
+In a new document BearingHousing, build a flanged bearing housing as Body Housing. Put the dimensions in the Params sheet.
+- Flange: Ø90, 8 thick. Make both sides flat at x = ±40 (by keeping only what the disc has in common with an 80×100 rectangle)
+- Hub: Ø50, 30 above the flange (38 overall height)
+- Cooling fins: Ø58, 2 thick, drawn on the bottom sketch plane with a start offset of 14. Four of them, 6 apart along Z (use a pattern)
+- Bore: Ø25 through, with a keyway 6 wide and 4 deep on the +Y side, and a 1 mm chamfer on the top edge
+- Mounting holes: Ø6.6 through, 6 of them on a radius of 35 (polar pattern)
+- Cover taps: M4, 8 deep, 3 of them on a radius of 19 on the hub's top face (polar pattern)
+When done, check that it is valid and show me the iso view.
+```
+
+**What the AI does** — It stacks the 12 features in order in a single call, recomputing after each one. The flats come from a keep-common operation instead of a cut, and the fins from a sketch that stays on the bottom plane but starts 14 mm up (both are 26.3 features). Holes and fins are made once and multiplied with patterns. For M4 it takes just the size, drills at the tap-drill diameter of 3.3 and records the thread in the feature's properties.
+
+**Check** — The tree shows `Housing` with 12 features and nothing in red. The volume is 91,516.67 mm³.
+
+:::note[What the AI says back]
+Confirmed the FreeCAD 26.3.0 connection. Stacked 12 features in document `BearingHousing`, all valid (0.9 s).
+Flange → FlangeFlats (keep-common) → Hub → Fin (start offset 14) → Fins (linear pattern, 4) → Bore → Keyway → Mount → MountRing (polar pattern, 6) → CoverTap (M4x0.7, cosmetic thread) → CoverTaps (polar pattern, 3) → BoreChamfer.
+Volume 91,516.67 mm³, 42 faces, every sketch at 0 degrees of freedom.
+:::
+
+:::caution[A cosmetic thread is only drawn]
+The 26.3 cosmetic thread is a texture on screen. The shape only has the drilled hole, so the thread is not part of the weight, interference checks or STL export. If you need real helical geometry, say «model the thread» (it gets heavy).
+:::
+
+### 2. Edit by changing values only
+
+```text title="Say this"
+Change the mounting holes to 8 and the cooling fins to 5 at 5 mm spacing, recompute, and tell me if anything newly broke.
+```
+
+**What the AI does** — It changes three values on the pattern features (two counts and one spacing) and recomputes. No sketch is touched. Had the holes been drawn one by one from coordinates, this edit would have meant redrawing the sketch.
+
+**Check** — You see 8 holes and 5 fins, and no new errors. The volume becomes 92,326.44 mm³.
+
+:::note[What the AI says back]
+Changed MountRing count 6 → 8 and Fins count 4 → 5, spacing 6 → 5. Recomputed 9 objects; nothing newly broke. Volume 92,326.44 mm³.
+:::
+
+### 3. Assign a material and get the weight
+
+```text title="Say this"
+Set the material of Housing to aluminium (Aluminum-Generic) and tell me the weight.
+```
+
+**What the AI does** — It finds the card in FreeCAD's material library, assigns it to the Body, and computes the mass from that material's density without asking you for one. It also says which density it used (a value you gave, or the material).
+
+**Check** — Mass 249.28 g, with the density source `material:Aluminum-Generic`.
+
+:::note[What the AI says back]
+Assigned Aluminum-Generic (2.7 g/cm³). Volume 92.33 cm³ → mass **249.28 g** (density read from the assigned material). Centre of mass (0, −0.15, 14.40).
+:::
+
+### 4. Export to STEP and import it back
+
+```text title="Say this"
+Export Housing to C:\cad\12-bearing-housing.step, import that STEP into a new document, and list the holes by diameter.
+```
+
+**What the AI does** — It exports to STEP and imports the file into a new document. What comes in is a single lump with no features (48 faces). It finds holes from the cylindrical faces, groups them by diameter and guesses thread sizes.
+
+**Check** — Eight Ø6.6 holes (guessed as M6 clearance) and three Ø3.3 holes (guessed as M4 tap drill). That matches what you built.
+
+:::note[What the AI says back]
+It came in as one `Part__Feature` in a new document (1 solid, 48 faces, valid).
+- 8 × Ø6.6 through holes on a radius of 35 — likely M6 clearance (medium fit)
+- 3 × Ø3.3 blind holes — likely M4 tap drill (high confidence)
+- The Ø25 bore is interrupted by the keyway, so it is not counted as a hole (one partial cylinder).
+:::
+
+### 5. Remove the taps and the keyway
+
+```text title="Say this"
+Wrap this part in a Body and remove the 3 M4 taps and the keyway by defeaturing. Leave the bore chamfer and the mounting holes alone. Also tell me how much the volume grew.
+```
+
+**What the AI does** — It puts the imported lump into a Body as its Base Feature and removes faces chosen by condition. For the taps: «cylindrical and conical faces with a radius of 2 or less» (the walls and the drill tips), 6 faces. For the keyway: «planar faces that fit inside that slot», 3 faces. FreeCAD closes each gap by extending the neighbouring faces (Defeaturing, new in 26.3).
+
+**Check** — The bore is a full circle again and there are no taps on the hub's top face. The 8 mounting holes and the bore chamfer are still there.
+
+:::note[What the AI says back]
+Created Body `Vendor` with the part as its Base Feature (volume 92,326.44 mm³).
+1. RemoveTaps — 6 faces removed, +213.75 mm³ (the same amount the three taps took out)
+2. RemoveKeyway — 3 faces removed, +936.57 mm³
+Final volume 93,476.77 mm³, valid. The bore chamfer and the 8 mounting holes are unchanged.
+:::
+
+## Checking the result
+
+| Item | Success criterion |
+|---|---|
+| Part 1 build | All 12 features valid, volume 91,516.67 mm³, every sketch at 0 degrees of freedom |
+| Value edit | 8 holes and 5 fins, 0 new errors, volume 92,326.44 mm³ |
+| Weight | 249.28 g, density source `material:Aluminum-Generic` |
+| Holes read from STEP | Ø6.6 × 8 (through), Ø3.3 × 3 (blind) |
+| Taps removed | 6 faces, volume +213.75 mm³ |
+| Keyway removed | 3 faces, volume +936.57 mm³, final 93,476.77 mm³ |
+
+## When it does not work
+
+- **«Only on FreeCAD 26.3 or later»** — You are connected to 1.1. Keep-common, start offset and defeaturing are 26.3 features. On 1.1 you get the same shape by cutting the two flats with two Pockets and drawing the fin on a sketch at its own height. Instead of defeaturing, fill the spot with a Pad.
+- **Defeaturing fails** — The selected faces do not close the gap on their own. For a hole select the wall (cylinder) together with the bottom (cone or plane); for a slot select all of its side faces. Say it again, for example «select the tap walls and the drill-tip faces together».
+- **Faces you wanted to keep were selected** — A wide condition also picks up other faces, such as the bore chamfer (a conical face). Check the face counts the AI reports (6 for the taps, 3 for the keyway) and, if they differ, narrow it by size: «radius 2 or less only».
+- **No weight comes back** — The material was not assigned, or the card has no density. In 26.3 some material names exist twice (one is a machining-data card). Say «use the card that has a density», or give it directly: «compute with density 2.7».
+- **The patterned holes show no thread texture** — The cosmetic thread texture is drawn on the original hole only. All the holes are drilled to the same diameter.
+
+## Going further
+
+- Change `flange_d` to 100 in the `Params` sheet and see that only the flange grows. The mounting-hole circle (radius 35) is not tied to a variable, so it stays. Tie it with «put the bolt-circle diameter in Params too».
+- In part 2, remove the 8 mounting holes from `Vendor` as well (the eight Ø6.6 cylindrical faces).
+- Run a print review on the part 1 housing as in [Exercise 8](/cadxray/en/practice/08-print-check/), or make a drawing of it as in [Exercise 7](/cadxray/en/practice/07-drawing-pdf/).
+- Instead of the pattern, add one more fin by reusing the same sketch with a different start offset: «reuse the Fin sketch and add one more at z=36».
+
+## What runs behind the scenes
+
+| Step | Tool |
+|---|---|
+| Building the housing | `build_features` — `pad`, `pocket` (`operation: common`), `hole` (`thread`), `pattern` (linear, polar), `chamfer`, `start_offset`, `params` |
+| Editing values and checking | `execute_code` (three values) → `tracked_recompute` |
+| Weight | `get_mass_properties` (`density_source`) |
+| Reading the STEP | `import_step` → `find_holes` |
+| Removing taps and keyway | `build_features` — `defeature` (`faces` filter) |
+
+The procedure in full: [CLAUDE.md «STEP(벤더 부품) 분석 워크플로»](https://github.com/WaveSimm/cadxray/blob/master/CLAUDE.md)
