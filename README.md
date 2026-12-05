@@ -209,6 +209,7 @@ FreeCAD에서 모델을 열어 두고 Claude Code에 말로 시킵니다.
 `find_holes`는 오목 원통면의 호 각도(`arc_deg`)로 **구멍 / 필렛 / 슬롯 끝**을 구분하고(`kind`), 같은 축이라도 떨어져 있는 자리파기는 따로 셉니다. `patterns`는 직경·축 방향별로 묶입니다.
 
 **예제** (`execute_code`로 실행):
+- `examples/bearing_housing_with_26_3.py` — **FreeCAD 26.3 기능 예제**. 플랜지형 베어링 하우징을 `build_features` 한 번(피처 12개)으로 만든다: 공통 연산으로 플랜지 평면, 시작 오프셋 + 직선 반복으로 냉각 핀, 나사 규격 구멍 + 원형 반복. 값 세 개로 구멍 6→8개·핀 4→5장, 지정한 재질로 질량 249 g. 이어서 STEP으로 내보냈다 가져온 부품에서 `defeature`로 M4 탭 3개와 키홈을 지운다(메워진 부피가 뚫은 양과 일치)
 - `examples/rebuild_bracket_from_step.py` — STEP으로 받은 판+각기둥 브라켓을 면 측정값만으로 파라메트릭 Body(스케치 7·Pad 2·Pocket 5·Fillet 3, 파라미터 15개)로 재구성. 원본과 **차집합 0.0 mm³**
 - `examples/step_assembly_to_bodies.py` — STEP 어셈블리(80부품)를 부품별 Body + 접지 조인트 Assembly로 변환. 5.7초
 - 벤더 부품(클램프 조 44면, BSpline 전이면·더브테일 홈·립 챔퍼 포함)도 같은 방법으로 부피 차 0.0004 %까지 재구성했습니다. 그 과정에서 확인한 함정(트레이스 기하는 Block으로, 2D 불리언 회피, 1e-5 틈 닫기, 회전 절삭의 과절삭 복원)은 `docs/api-notes.md` 7.5절에 있습니다
