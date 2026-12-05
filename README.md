@@ -59,8 +59,9 @@ uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge
 ```bash
 git clone https://github.com/WaveSimm/cadxray.git && cd cadxray/bridge
 uv run cadxray install --dev        # 심링크 — 코드를 고치면 바로 반영
-claude mcp add --scope user cadxray -- uv --directory "<이 폴더의 절대경로>" run cadxray
+claude mcp add --scope user cadxray -- uv --directory "<이 폴더의 절대경로>" run --no-sync cadxray
 ```
+`--no-sync`를 붙이는 이유: AI 툴을 둘 이상(예: Claude Code와 Claude Desktop) 같이 쓰면, 버전이 바뀐 뒤 나중에 켜는 쪽이 `failed to remove file … cadxray.exe`(다른 프로세스가 사용 중)로 연결에 실패합니다. 의존성을 바꿨을 때만 `bridge` 폴더에서 `uv sync`를 직접 실행합니다(AI 툴을 모두 닫은 뒤).
 
 **FreeCAD Addon Manager**로도 됩니다: 설정 → 사용자 저장소에 `https://github.com/WaveSimm/cadxray` 추가 → "CAD X-ray" 설치. (브릿지 등록은 둘째 줄 그대로.)
 

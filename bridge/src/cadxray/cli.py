@@ -210,7 +210,10 @@ def register_command() -> str:
     repo = repo_addon_dir()
     if repo is not None:
         bridge = repo / "bridge"
-        return f'claude mcp add --scope user cadxray -- uv --directory "{bridge}" run cadxray'
+        # --no-sync: `uv run`은 버전이 바뀌면 패키지를 다시 깔며 .venv/Scripts/cadxray.exe를 지우려 한다. 다른 AI 툴이 브릿지를
+        # 띄워 둔 채면 그 파일이 잠겨 있어(Windows) 새로 띄우는 쪽이 "failed to remove file … cadxray.exe"로 죽는다 [이 PC에서 확인].
+        # 의존성을 바꿨을 때만 bridge 폴더에서 `uv sync`를 직접 한다.
+        return f'claude mcp add --scope user cadxray -- uv --directory "{bridge}" run --no-sync cadxray'
     return f"claude mcp add --scope user cadxray -- uvx --from {GIT_SPEC} cadxray"
 
 
