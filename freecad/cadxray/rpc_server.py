@@ -8,7 +8,8 @@ import inspect
 import json
 import threading
 import traceback
-from xmlrpc.server import SimpleXMLRPCServer
+import time
+from xmlrpc.server import SimpleXMLRPCRequestHandler, SimpleXMLRPCServer
 
 import FreeCAD
 
@@ -22,6 +23,54 @@ DEFAULT_PORT = 9877
 _server = None
 _thread = None
 _bound = (None, None)
+
+# --- 옛 브릿지 안내 -------------------------------------------------------------------
+# 브릿지(AI 툴 쪽)와 애드온은 따로 갱신된다. 0.14.2부터 브릿지는 요청마다 HTTP 헤더로 자기 버전을 알린다.
+# 헤더가 없으면(0.14.1 이하) 또는 애드온보다 낮으면, 그 브릿지는 스스로 알릴 방법이 없으므로 애드온이 응답에 안내를 붙인다.
+# 옛 애드온은 모르는 헤더를 무시하므로 어떤 조합도 깨지지 않는다.
+BRIDGE_HEADER = "X-Cadxray-Bridge"
+BRIDGE_NOTE_INTERVAL = 600        # ping이 아닌 툴에는 이 간격(초)에 한 번만 붙인다
+_ctx = threading.local()
+_last_bridge_note = 0.0
+
+
+class _Handler(SimpleXMLRPCRequestHandler):
+    def do_POST(self):
+        _ctx.http = True
+        _ctx.bridge = self.headers.get(BRIDGE_HEADER)
+        try:
+            super().do_POST()
+        finally:
+            _ctx.http = False
+            _ctx.bridge = None
+
+
+def _vtuple(v):
+    out = []
+    for part in str(v or "").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(int(digits) if digits else 0)
+    return tuple(out)
+
+
+def _bridge_note(tool_name):
+    """이 요청을 보낸 브릿지가 애드온보다 옛 버전이면 안내 한 문장, 아니면 None. 프로세스 안에서 직접 부른 호출에는 붙이지 않는다."""
+    global _last_bridge_note
+    if not getattr(_ctx, "http", False):
+        return None
+    bridge = getattr(_ctx, "bridge", None)
+    addon = util.ADDON_VERSION
+    if bridge and _vtuple(bridge) >= _vtuple(addon):
+        return None            # 브릿지가 더 새 것이면 브릿지 쪽이 알린다
+    now = time.time()
+    if tool_name != "ping" and now - _last_bridge_note < BRIDGE_NOTE_INTERVAL:
+        return None
+    _last_bridge_note = now
+    seen = f"{bridge}" if bridge else "0.14.1 이하, 버전을 알리지 않음"
+    return (f"이 요청을 보낸 브릿지({seen})가 FreeCAD 쪽 애드온({addon})보다 옛 버전입니다 — 업데이트할 수 있습니다. 지금도 동작하지만 AI가 새 옵션을 모릅니다. "
+            "터미널에서 `uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray doctor` 를 한 번 실행한 뒤 "
+            "AI 툴에서 cadxray를 다시 연결하세요.")
+
 
 # 툴별 메인 스레드 대기 시간(초). 없으면 기본값.
 _DEFAULT_TIMEOUT = 60
@@ -137,6 +186,9 @@ def call(tool_name, params_json="{}"):
 
     if not isinstance(result, dict):
         result = util.envelope(result)
+    note = _bridge_note(tool_name)
+    if note and result.get("ok"):
+        result.setdefault("warnings", []).append(note)
     # get_screenshot처럼 base64를 담는 툴은 하드캡에서 제외한다(핸들러가 선언).
     return _dump(result, capped=not getattr(fn, "no_size_cap", False))
 
@@ -163,7 +215,7 @@ def start(host=DEFAULT_HOST, port=DEFAULT_PORT):
 
     try:
         _server = SimpleXMLRPCServer(
-            (host, port), allow_none=True, logRequests=False
+            (host, port), requestHandler=_Handler, allow_none=True, logRequests=False
         )
     except OSError as e:
         _server = None

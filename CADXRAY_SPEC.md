@@ -615,6 +615,13 @@ STL/OBJ/PLY/3MF 메시를 **참고용 Mesh 객체**로 읽는다(변환하지 �
 - `tracked_recompute`: 26.3이면 `fine_grained_recompute`(환경설정 `BaseApp/Preferences/General/FineGrainedRecompute`의 값)를 준다. 꺼져 있고 전체 재계산이 20개 이상이면 켜면 줄어든다는 안내를 `warnings`에. **툴은 설정을 바꾸지 않는다**(실험 기능). 1.1에서는 키가 없다
 - 26.3의 Mass Properties 명령은 Python API가 없다(`Measure` 모듈에 `MeasureBase`·`Measurement`뿐, 문서 객체 타입도 없음) — 교차 검증은 하지 않았다
 
+### 7.46 버전 불일치 안내 (0.14.1·0.14.2, 2026-12-05 추가)
+브릿지와 애드온은 따로 갱신된다(애드온은 Mod 폴더에 복사된 파일, 브릿지는 AI 툴이 uvx로 받아 실행). 어긋나면 **새 쪽이** 알린다. 새 툴 없음.
+- 브릿지 → `ping` 응답에 `bridge_version`을 넣고, 애드온과 다르면 `warnings`에 어느 쪽이 옛 것인지와 맞추는 법(`client.version_note`). `doctor`도 같은 문장
+- 애드온 → 브릿지는 요청마다 HTTP 헤더 `X-Cadxray-Bridge: <버전>`을 보낸다(0.14.2부터, `_TimeoutTransport`). 애드온의 `rpc_server._Handler`가 헤더를 읽어, 없거나(0.14.1 이하) 애드온보다 낮으면 응답 `warnings`에 "브릿지를 업데이트할 수 있습니다"를 붙인다. `ping`에는 매번, 다른 툴에는 10분에 한 번. 프로세스 안 직접 호출(`rpc_server.call`)에는 붙이지 않는다
+- RPC 메서드 서명(`call(tool_name, params_json)`)은 그대로다. 옛 애드온은 헤더를 무시하고 옛 브릿지는 헤더를 안 보낼 뿐이라 어떤 조합도 깨지지 않는다. 둘 다 0.14.0 이하면 아무도 알리지 못한다
+- 버전 문자열은 여섯 곳(`bridge/src/cadxray/__init__.py`·`bridge/pyproject.toml`·`package.xml`·`server.json` 2곳·`freecad/cadxray/__init__.py`·`handlers/util.py`) — `tests/bridge/test_versions.py`가 일치를 본다
+
 ### 7.42 `trace_links` (M14)
 - 입력: `doc=None, max_depth=5, max_links=200, include_local=False`
 - 문서의 객체 중 `OutList`에 **다른 문서의 객체**가 있는 것(App::Link·LinkElement·Link 배열·LinkGroup·SubShapeBinder·Part 불리언·기타)과 `Link not restored` 상태(파일 없음)를 모은다. Link는 `LinkedObject`(직접 대상)·`getLinkedObject(True)`(최종 대상)·hops(Link의 Link 단수)·`ElementCount`(배열)를 적는다. 대상 문서로 내려가며(`max_depth`) 문서 사슬을 만들고, `getDependentDocuments()`에만 잡히는 문서(수식 참조)도 붙인다

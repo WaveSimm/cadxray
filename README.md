@@ -53,7 +53,7 @@ uvx --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray d
 ```bash
 uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray install
 ```
-그다음 FreeCAD를 껐다 켜고 AI 툴에서 cadxray를 다시 연결합니다(Claude Code는 `/mcp` → Reconnect). 두 쪽의 버전이 다르면 `ping` 응답과 `doctor`가 어느 쪽이 옛 것인지 알려 줍니다(0.14.1부터).
+그다음 FreeCAD를 껐다 켜고 AI 툴에서 cadxray를 다시 연결합니다(Claude Code는 `/mcp` → Reconnect). 두 쪽의 버전이 다르면 `ping` 응답과 `doctor`가 어느 쪽이 옛 것인지 알려 줍니다. 브릿지만 옛 버전이어도 애드온이 응답에 "브릿지를 업데이트할 수 있습니다"를 붙입니다(0.14.2부터).
 
 **개발자 설치** (저장소를 직접 고치면서 쓸 때):
 ```bash

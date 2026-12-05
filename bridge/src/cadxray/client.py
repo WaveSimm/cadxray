@@ -47,7 +47,11 @@ class _TimeoutTransport(xmlrpc.client.Transport):
     """소켓 타임아웃을 지정할 수 있는 Transport."""
 
     def __init__(self, timeout: float):
-        super().__init__()
+        from . import __version__
+
+        # 요청마다 브릿지 버전을 알린다 — 애드온이 옛 브릿지를 알아보고 업데이트를 안내할 수 있게(0.14.2부터).
+        # ServerProxy의 headers 인자는 transport를 직접 주면 무시되므로 여기서 넣는다. 옛 애드온은 이 헤더를 무시한다.
+        super().__init__(headers=[("X-Cadxray-Bridge", __version__)])
         self._timeout = timeout
 
     def make_connection(self, host):
@@ -169,7 +173,7 @@ def annotate_versions(result: dict) -> dict:
     if result.get("ok") and isinstance(data, dict):
         data["bridge_version"] = __version__
         note = version_note(data.get("addon_version"))
-        if note:
+        if note and not any("옛 버전" in str(w) for w in result.get("warnings") or []):      # 애드온이 이미 알렸으면 겹치지 않게
             result.setdefault("warnings", []).append(note)
     return result
 

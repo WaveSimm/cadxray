@@ -101,6 +101,7 @@
 - `classify_faces`의 `method: "fit"` 면은 `residual`이 있다. free_form인데 `best_axis_fit.residual`이 작으면 `tolerance`를 그 값보다 크게 주고 다시 부른다
 - `section_profile`의 좌표는 스케치 로컬 2D다(XZ 평면은 (X, Z), YZ 평면은 (Y, Z)). `sketch_plane.build_features`를 그대로 `build_features`의 `plane`/`position`에 넣는다
 - `analyze_mesh`의 `thread.center`·`center`는 단면 좌표(축이 Z면 X,Y)다. `levels[].facets`는 개수뿐이다
+- 응답 `warnings`에 "애드온이 … 옛 버전" 또는 "브릿지가 … 옛 버전 — 업데이트할 수 있습니다"가 있으면 사용자에게 그대로 전한다. 어느 쪽을 올려야 하는지와 명령이 문장 안에 있다. 작업은 계속할 수 있지만, 애드온이 옛 것이면 새 `build_features` 옵션이 실패할 수 있다
 - `open_document`로 다시 연 문서의 이름은 파일명이다(원래 문서 이름은 남지 않는다)
 - 응답 `warnings`에 "doc을 지정하지 않아 활성 문서 'X'에 적용했습니다"가 있으면 문서가 여럿 열려 있는 것이다. 의도한 문서가 아니면 `doc`을 주고 다시 부른다. 수정 툴은 문서가 여럿이면 처음부터 `doc`을 준다
 - `make_drawing`의 치수는 Projected 모드라 DistanceX/Y가 뷰 축을 따른다. 상세 뷰(`view`에 `ref` 글자)에서도 같은 방식으로 잰다

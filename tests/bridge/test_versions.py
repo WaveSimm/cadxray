@@ -60,6 +60,14 @@ class VersionNote(unittest.TestCase):
         r = client.annotate_versions({"ok": True, "data": {"addon_version": cadxray.__version__}, "warnings": []})
         self.assertEqual(r["warnings"], [])
 
+    def test_no_duplicate_when_addon_already_warned(self):
+        r = client.annotate_versions({"ok": True, "data": {"addon_version": "99.0.0"}, "warnings": ["이 요청을 보낸 브릿지(0.14.2)가 … 옛 버전입니다"]})
+        self.assertEqual(len(r["warnings"]), 1)
+
+    def test_every_request_carries_the_bridge_version(self):
+        t = client._TimeoutTransport(5)
+        self.assertIn(("X-Cadxray-Bridge", cadxray.__version__), list(t._headers))
+
     def test_annotate_leaves_errors_alone(self):
         r = {"ok": False, "error": "x", "error_code": "freecad_unreachable"}
         self.assertEqual(client.annotate_versions(dict(r)), r)

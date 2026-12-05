@@ -1107,6 +1107,64 @@ def test_m20b_sketch_reuse():
     FreeCAD.closeDocument("T20_c")
 
 
+def test_old_bridge_notice():
+    section("옛 브릿지 안내 (애드온이 요청의 브릿지 버전을 본다)")
+    ctx = rpc_server._ctx
+    addon = util.ADDON_VERSION
+    saved = rpc_server._last_bridge_note
+    try:
+        ctx.http, ctx.bridge = False, None
+        check("프로세스 안 직접 호출 → 안내 없음", rpc_server._bridge_note("ping") is None)
+        ctx.http, ctx.bridge = True, None
+        n = rpc_server._bridge_note("ping")
+        check("헤더 없는 요청(0.14.1 이하 브릿지) → 업데이트 안내", bool(n) and "업데이트할 수 있습니다" in n and "0.14.1 이하" in n and addon in n and "--refresh" in n, str(n))
+        ctx.bridge = "0.1.0"
+        n = rpc_server._bridge_note("ping")
+        check("더 낮은 버전 → 그 버전을 말한다", bool(n) and "브릿지(0.1.0)" in n, str(n))
+        ctx.bridge = addon
+        check("같은 버전 → 안내 없음", rpc_server._bridge_note("ping") is None)
+        ctx.bridge = "99.0.0"
+        check("브릿지가 더 새 것 → 애드온은 말하지 않는다", rpc_server._bridge_note("ping") is None)
+        ctx.bridge = None
+        rpc_server._last_bridge_note = time.time()
+        check("ping이 아닌 툴은 간격 안에서는 다시 안 붙인다", rpc_server._bridge_note("list_documents") is None)
+        rpc_server._last_bridge_note = time.time() - rpc_server.BRIDGE_NOTE_INTERVAL - 1
+        check("간격이 지나면 다른 툴에도 한 번", bool(rpc_server._bridge_note("list_documents")) and rpc_server._bridge_note("list_documents") is None)
+    finally:
+        ctx.http, ctx.bridge = False, None
+        rpc_server._last_bridge_note = saved
+    out = json.loads(rpc_server.call("ping", "{}"))
+    check("rpc_server.call(직접) 응답에는 안내 없음", out["ok"] and not any("옛 버전" in w for w in out["warnings"]), str(out.get("warnings")))
+
+    if FreeCAD.GuiUp:
+        skip("HTTP 왕복(헤더 유·무)", "GUI에서는 메인 스레드가 이 테스트를 돌리는 중이라 서버가 응답할 수 없음")
+        return
+    import xmlrpc.client
+
+    port = 9899
+    started = rpc_server.start(port=port)
+    check("테스트용 서버 시작(9899)", started is True)
+    if not started:
+        return
+    try:
+        class _T(xmlrpc.client.Transport):
+            def __init__(self, headers):
+                super().__init__(headers=headers)
+
+        def ping(headers):
+            proxy = xmlrpc.client.ServerProxy(f"http://127.0.0.1:{port}", allow_none=True, transport=_T(headers))
+            return json.loads(proxy.call("ping", "{}"))
+
+        old = ping([])
+        check("HTTP: 헤더 없는 ping → 업데이트 안내가 붙는다", old["ok"] and any("업데이트할 수 있습니다" in w for w in old["warnings"]), str(old.get("warnings")))
+        cur = ping([(rpc_server.BRIDGE_HEADER, addon)])
+        check("HTTP: 같은 버전 헤더 → 안내 없음", cur["ok"] and not any("옛 버전" in w for w in cur["warnings"]), str(cur.get("warnings")))
+        low = ping([(rpc_server.BRIDGE_HEADER, "0.13.0")])
+        check("HTTP: 낮은 버전 헤더 → 그 버전으로 안내", low["ok"] and any("브릿지(0.13.0)" in w for w in low["warnings"]), str(low.get("warnings")))
+    finally:
+        rpc_server.stop()
+
+
 def test_registry_and_cap():
     section("레지스트리 / 하드캡")
     expected = {
@@ -1332,6 +1390,7 @@ def main():
         ("m20_build_options", test_m20_build_options),
         ("m20b_sketch_reuse", test_m20b_sketch_reuse),
         ("m21_mass_recompute", test_m21_mass_recompute),
+        ("old_bridge_notice", test_old_bridge_notice),
         ("registry_and_cap", test_registry_and_cap),
     ):
         run(name, fn)

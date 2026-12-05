@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://wavesimm.github.io/cadxray/en/",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "cadxray",
-      "version": "0.14.1",
+      "version": "0.14.2",
       "transport": {
         "type": "stdio"
       }

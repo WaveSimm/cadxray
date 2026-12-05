@@ -31,7 +31,7 @@ The first line copies the addon into FreeCAD's Mod folder; the second registers 
 
 Stuck? `… cadxray doctor` checks the addon install, the FreeCAD server and version mismatches.
 
-**Updating** — the addon and the bridge update separately. When a new version is out, or after moving to a new FreeCAD version (26.3, for example), run `uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray install`, restart FreeCAD and reconnect cadxray in your AI tool. If the two are on different versions, the `ping` response and `doctor` say which one is older (from 0.14.1 on).
+**Updating** — the addon and the bridge update separately. When a new version is out, or after moving to a new FreeCAD version (26.3, for example), run `uvx --refresh --from git+https://github.com/WaveSimm/cadxray#subdirectory=bridge cadxray install`, restart FreeCAD and reconnect cadxray in your AI tool. If the two are on different versions, the `ping` response and `doctor` say which one is older; if only the bridge is old, the addon adds «the bridge can be updated» to its responses (from 0.14.2 on).
 
 **FreeCAD closed?** When a tool cannot connect, the response says whether FreeCAD can be launched (executable, addon, Auto Start) and the AI **asks you first**; if you agree, `launch_freecad` starts FreeCAD and waits for the connection (up to 60 s). Append `--launch on` to the launch command to start it without asking, `--launch off` to disable it (the `CADXRAY_LAUNCH` environment variable works too); with several FreeCAD installs, point `--freecad-exe` at the one to use. If FreeCAD is already running but not responding (a dialog, a long job), no second instance is started.
 
